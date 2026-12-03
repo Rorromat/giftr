@@ -342,11 +342,11 @@ export default async function ListaAjena({
         {/* group/presupuesto: "Hasta $…" (un casillero en la fila) abre los topes de abajo con CSS, sin JS */}
         <div className="group/presupuesto flex flex-col gap-1">
         <nav aria-label="Filtros" className="-mx-[18px] flex gap-2 overflow-x-auto px-[18px] py-1 [scrollbar-width:none]">
-          <Link href={`/l/${token}`} aria-current={!cat && disp !== '1' && !tope ? 'page' : undefined} className="gr-chip">Todos</Link>
-          {veTodo && <Link href={conFiltros({ disp: '1', hasta: tope })} aria-current={disp === '1' ? 'page' : undefined} className="gr-chip">Disponibles</Link>}
+          <Link href={`/l/${token}`} replace aria-current={!cat && disp !== '1' && !tope ? 'page' : undefined} className="gr-chip">Todos</Link>
+          {veTodo && <Link href={conFiltros({ disp: '1', hasta: tope })} replace aria-current={disp === '1' ? 'page' : undefined} className="gr-chip">Disponibles</Link>}
           {presupuesto && <ChipPresupuesto presupuesto={presupuesto} tope={tope} sinTope={conFiltros({ cat, disp })} />}
           {categorias.map((c) => (
-            <Link key={c} href={conFiltros({ cat: c, hasta: tope })} aria-current={cat === c ? 'page' : undefined}
+            <Link key={c} href={conFiltros({ cat: c, hasta: tope })} replace aria-current={cat === c ? 'page' : undefined}
                   className="gr-chip">
               {c}
             </Link>

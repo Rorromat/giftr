@@ -15,7 +15,7 @@ export function ChipPresupuesto({ presupuesto, tope, sinTope }: { presupuesto: P
   if (tope) {
     const texto = textoDelTope(tope, presupuesto.moneda)
     return (
-      <Link href={sinTope} aria-current="page" aria-label={`${texto}: sacar el tope`} className="gr-chip pr-3">
+      <Link href={sinTope} replace aria-current="page" aria-label={`${texto}: sacar el tope`} className="gr-chip pr-3">
         {texto}<Icon name="close" size={14} strokeWidth={2.6} />
       </Link>
     )
@@ -38,7 +38,7 @@ export function TopesPresupuesto({ presupuesto, tope, href }: { presupuesto: Pre
          className={`-mx-[18px] items-center gap-2 overflow-x-auto px-[18px] py-1 [scrollbar-width:none] ${tope ? 'flex' : 'hidden group-has-[#elegir-tope:checked]/presupuesto:flex'}`}>
       <span aria-hidden className="flex-none text-[13px] font-semibold text-gr-muted">Hasta</span>
       {presupuesto.topes.map((t) => (
-        <Link key={t} href={href(t)} aria-current={t === tope ? 'page' : undefined} aria-label={textoDelTope(t, presupuesto.moneda)}
+        <Link key={t} href={href(t)} replace aria-current={t === tope ? 'page' : undefined} aria-label={textoDelTope(t, presupuesto.moneda)}
               className="gr-chip tabular-nums">
           {plata(t, presupuesto.moneda)}
         </Link>

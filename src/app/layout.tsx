@@ -3,6 +3,7 @@ import { Hanken_Grotesk } from 'next/font/google'
 import { ICONO_INICIO } from '@/app/icono-inicio'
 import { ICONO_INICIO_DEV } from '@/app/icono-inicio-dev'
 import { Arranque } from '@/components/Arranque'
+import { Pila } from '@/components/Pila'
 import { Refrescar } from '@/components/Refrescar'
 import { RegistrarSW } from '@/components/RegistrarSW'
 import { ATRAPAR_PEDIDO_INSTALAR } from '@/lib/app-instalable'
@@ -60,6 +61,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <div className="gr-marco">{children}</div>
         <Arranque />
         <Refrescar />
+        {/* atrás (deslizar, el botón del celu) lleva a donde la persona estaba, como la flecha "Volver" */}
+        <Pila />
         {/* acá y no en el menú: también lo registran la portada, las listas compartidas (/l/…) y la bienvenida */}
         <RegistrarSW />
       </body>

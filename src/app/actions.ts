@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { redirect, RedirectType } from 'next/navigation'
+import { redirect as redirigir } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { and, eq } from 'drizzle-orm'
 import { db } from '@/db'
@@ -57,6 +57,16 @@ import { LARGO, recortar } from '@/lib/limites'
 import { NO_SUGERIR_COOKIE, sumarNoSugerir } from '@/lib/no-sugerir'
 import { borrarCuenta } from '@/lib/cuenta'
 import { esOcasion } from '@/lib/ocasiones'
+
+/**
+ * Después de mandar un formulario, a la pantalla que sigue en lugar de la del formulario: atrás (deslizar, el botón del
+ * celu) va a donde la persona estaba antes, no al formulario ya mandado ni a la misma pantalla de antes de tocar un botón
+ * (ver "Atrás" en lib/volver.ts). Next, desde una acción, apila por defecto: acá es al revés. Lo que es ir a otro lado
+ * (tocar un aviso, sumarse a un regalo) apila, con 'push'.
+ */
+function redirect(url: string, tipo: 'push' | 'replace' = 'replace'): never {
+  return redirigir(url, tipo)
+}
 
 /** Lo que devuelven los formularios que muestran un mensaje (con useActionState). */
 export type EstadoForm = { error: string } | null
@@ -562,7 +572,7 @@ export async function reserveAction(_: EstadoForm, formData: FormData): Promise<
   if (r.ok) {
     // Desde la lista (avisar): vuelve parado en ese deseo, con el cartel de hasta cuándo es suyo y qué sigue (y sin el de
     // una reserva anterior que no salió). Sin sumar una página al historial: reservar no es ir a otro lado.
-    if (str(formData, 'avisar')) redirect(`${conParametro(volver, 'reservado', itemId)}#deseo-${itemId}`, RedirectType.replace)
+    if (str(formData, 'avisar')) redirect(`${conParametro(volver, 'reservado', itemId)}#deseo-${itemId}`)
     // si arriba quedó el cartel de una reserva anterior que no salió (?reserva=), se va
     if (str(formData, 'conCartel')) redirect(volver)
     return null
@@ -849,7 +859,7 @@ export async function responderInvitacionAction(formData: FormData) {
   revalidatePath('/avisos')
   if (r.ok && acepta) {
     revalidatePath(r.href)
-    redirect(`${r.href}?regalo=sumado#regalo`)
+    redirect(`${r.href}?regalo=sumado#regalo`, 'push')
   }
   const desde = str(formData, 'volver') === 'avisos' ? '/avisos' : '/inicio'
   if (!r.ok && r.reason === 'no_se_pudo') redirect(`${desde}?invitacion=no_se_pudo#invitaciones`)
@@ -1102,7 +1112,7 @@ export async function abrirAvisoAction(formData: FormData) {
   const id = str(formData, 'id')
   const url = session?.userId && id ? await marcarAvisoVisto(db, session.userId, id) : null
   if (url) revalidatePath('/', 'layout')
-  redirect(url ? rutaPropia(url) : '/avisos')
+  redirect(url ? rutaPropia(url) : '/avisos', url ? 'push' : 'replace')
 }
 
 export async function vistoCodazosAction() {

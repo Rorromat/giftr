@@ -14,7 +14,8 @@ const PESTANAS = [
  * El título y las pestañas de Tus regalos y Cuentas (la pestaña y el título dicen lo mismo: la app le habla de vos). Vive en el layout de las dos (ver (regalos)/layout.tsx), así que al
  * pasar de una a otra no se vuelve a montar: la pastilla negra se desliza y el título cambia desde el toque mismo, como
  * la barra de abajo (ver BottomNav). Las dos se precargan completas, así el cambio suele ser instantáneo; si no, lo de
- * abajo se apaga hasta que llega la otra.
+ * abajo se apaga hasta que llega la otra. Pasar de una a otra no suma una entrada al historial (como las pestañas de una app):
+ * atrás va a donde estaba antes de Regalos.
  */
 export function PestanasRegalos() {
   const path = usePathname()
@@ -30,7 +31,7 @@ export function PestanasRegalos() {
       {/* pendiente: mientras llega la otra, lo de abajo se apaga (ver .gr-segmented--desliza en tokens.css) */}
       <nav aria-label="Regalos y cuentas" className="gr-segmented gr-segmented--desliza" data-columna={i} data-pendiente={pendiente || undefined}>
         {PESTANAS.map((p) => (
-          <Link key={p.href} href={p.href} prefetch onNavigate={() => setToque({ href: p.href, desde: path })}
+          <Link key={p.href} href={p.href} prefetch replace onNavigate={() => setToque({ href: p.href, desde: path })}
                 aria-current={path === p.href ? 'page' : undefined} data-marcado={marcada === p.href || undefined}>
             {p.nombre}
           </Link>

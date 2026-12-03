@@ -15,6 +15,7 @@ import { leerRegla, loQueTeToca } from '@/lib/reglas-invisible'
 import { IconoFecha } from '@/components/IconoFecha'
 import { IlustracionFecha } from '@/components/IlustracionFecha'
 import { paletaDe } from '@/lib/colores-fechas'
+import { FormParaVer, Tapado } from '@/components/Tapado'
 import { AvatarSticker, Faltan, Icon } from '@/components/ui'
 import type { Persona } from '@/lib/amigos'
 import { estadoDeJuegos, MAX_JUGADORES, MIN_JUGADORES, type MiJuego, type VistaJuego } from '@/lib/amigo-invisible'
@@ -713,10 +714,10 @@ export function TeToco({ v, tambien = [] }: { v: VistaJuego; tambien?: string[] 
         <IlustracionFecha fecha={v.fechaEspecial} size={120} />
         <p className="text-xl font-semibold">Ya se sorteó</p>
         <p className="text-sm opacity-80">Fijate que nadie esté mirando tu pantalla.</p>
-        <form action={verAQuienLeRegaloAction} className="w-full">
+        <FormParaVer clave={`invisible:${v.id}`} action={verAQuienLeRegaloAction} className="w-full">
           <input type="hidden" name="id" value={v.id} />
           <BotonEnviar pendiente="Abriendo…" className="gr-btn gr-btn--accent h-12 w-full">Ver a quién le regalo</BotonEnviar>
-        </form>
+        </FormParaVer>
       </div>
     )
   }
@@ -726,18 +727,21 @@ export function TeToco({ v, tambien = [] }: { v: VistaJuego; tambien?: string[] 
   return (
     <div id="te-toco" className="flex scroll-mt-6 flex-col items-center gap-2 rounded-gr-xl bg-gr-brand px-5 py-6 text-center text-gr-on-brand">
       <span className="flex items-center gap-1.5 text-[13px] font-semibold tracking-wide text-gr-acento-sobre-tinta"><Icon name="antifaz" size={18} />TE TOCÓ</span>
-      <AvatarSticker nombre={persona.nombre} foto={persona.foto} size={84} className="ring-[3px] ring-gr-acento-sobre-tinta" />
-      <p className="text-[28px] leading-tight font-semibold [overflow-wrap:anywhere]">{persona.nombre}</p>
-      <p className="text-[13px] opacity-80">
-        Solo vos lo sabés.{v.soyOrganizador ? ' Nadie más lo ve.' : ` Ni ${primerNombre(v.organizador.nombre)} (que lo organiza) lo ve.`}
-      </p>
-      {tambien.length > 0 && (
-        <p className="text-[13px] font-semibold text-gr-acento-sobre-tinta">Ojo: también te tocó en {tambien.map((n) => `«${n}»`).join(' y ')}.</p>
-      )}
-      {toca && <LoQueTeTocaA toca={toca} nombre={primerNombre(persona.nombre)} className="mt-1.5 w-full" />}
-      {v.miTurno && <TuTurno turno={v.miTurno.turno} de={v.miTurno.de} className="mt-1.5 w-full" />}
-      {token && <Link href={`/l/${token}`} className="gr-btn gr-btn--accent mt-1.5 h-12 w-full">Ver su lista y sus talles</Link>}
-      <div className="mt-1 text-gr-ink"><YaLoTengo id={v.id} tengo={v.yaLoTengo} /></div>
+      {/* tapado cada vez que se entra, por si alguien mira la pantalla; recién pedido ("Ver a quién le regalo"), se destapa solo */}
+      <Tapado que="a quién le regalás" clave={`invisible:${v.id}`}>
+        <AvatarSticker nombre={persona.nombre} foto={persona.foto} size={84} className="ring-[3px] ring-gr-acento-sobre-tinta" />
+        <p className="text-[28px] leading-tight font-semibold [overflow-wrap:anywhere]">{persona.nombre}</p>
+        <p className="text-[13px] opacity-80">
+          Solo vos lo sabés.{v.soyOrganizador ? ' Nadie más lo ve.' : ` Ni ${primerNombre(v.organizador.nombre)} (que lo organiza) lo ve.`}
+        </p>
+        {tambien.length > 0 && (
+          <p className="text-[13px] font-semibold text-gr-acento-sobre-tinta">Ojo: también te tocó en {tambien.map((n) => `«${n}»`).join(' y ')}.</p>
+        )}
+        {toca && <LoQueTeTocaA toca={toca} nombre={primerNombre(persona.nombre)} className="mt-1.5 w-full" />}
+        {v.miTurno && <TuTurno turno={v.miTurno.turno} de={v.miTurno.de} className="mt-1.5 w-full" />}
+        {token && <Link href={`/l/${token}`} className="gr-btn gr-btn--accent mt-1.5 h-12 w-full">Ver su lista y sus talles</Link>}
+      </Tapado>
+      <div className="text-gr-ink"><YaLoTengo id={v.id} tengo={v.yaLoTengo} /></div>
     </div>
   )
 }
@@ -745,7 +749,8 @@ export function TeToco({ v, tambien = [] }: { v: VistaJuego; tambien?: string[] 
 /** Preguntas anónimas: las que le hacés a quien le regalás y las que te hace tu amigo invisible (sin decir quién). */
 export function Preguntas({ v, error }: { v: VistaJuego; error: boolean }) {
   if (!v.sorteado || v.miEstado !== 'juega' || (!v.meToca && !v.preguntasParaMi.length)) return null
-  const quien = v.meToca ? primerNombre(v.meToca.persona.nombre) : null
+  // sin su nombre: a quién le regalás está tapado más arriba (ver TeToco), y acá quedaría a la vista
+  const leRegalo = Boolean(v.meToca)
   return (
     <section id="preguntas" aria-labelledby="preguntas-titulo" className="flex scroll-mt-6 flex-col gap-3">
       <h2 id="preguntas-titulo" className="gr-label">Preguntas anónimas</h2>
@@ -769,14 +774,14 @@ export function Preguntas({ v, error }: { v: VistaJuego; error: boolean }) {
           ))}
         </div>
       )}
-      {quien && (
+      {leRegalo && (
         <div className="flex flex-col gap-2">
-          <p className="text-sm font-semibold">Preguntale algo a {quien} sin que sepa que sos vos</p>
+          <p className="text-sm font-semibold">Preguntale algo a quien le regalás, sin que sepa que sos vos</p>
           {v.preguntasMias.map((p) => (
             <div key={p.id} className="gr-card flex flex-col gap-1.5 p-3.5">
               <p className="text-[15px] leading-snug [overflow-wrap:anywhere]">{p.texto}</p>
               <p className={`text-sm leading-snug [overflow-wrap:anywhere] ${p.respuesta ? '' : 'text-gr-muted'}`}>
-                {p.respuesta ? <><b>{quien}:</b> {p.respuesta}</> : 'Todavía no contestó.'}
+                {p.respuesta ? <><b>Contestó:</b> {p.respuesta}</> : 'Todavía no contestó.'}
               </p>
             </div>
           ))}

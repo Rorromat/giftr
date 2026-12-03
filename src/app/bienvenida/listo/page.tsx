@@ -8,6 +8,7 @@ import { MESES, miCumple } from '@/lib/events'
 import { yo } from '@/lib/perfil'
 import { bloquesDeGustos, type PasoGustos } from '@/lib/gustos'
 import { TallesIlustrados } from '@/components/TallesIlustrados'
+import { VolverAOrigen } from '@/components/Volver'
 import { AvatarSticker, Icon, Insignia, type IconName, LogoSticker } from '@/components/ui'
 
 type Fila = { paso: PasoGustos; icono: IconName; titulo: string; valor: string | null }
@@ -81,7 +82,7 @@ export default async function Listo({ searchParams }: { searchParams: Promise<{ 
 
       <div className="flex flex-col gap-2.5">
         {desde === 'perfil'
-          ? <Link href="/perfil" className="gr-btn-primary w-full">Volver a Perfil</Link>
+          ? <VolverAOrigen respaldo="/perfil" exacto className="gr-btn-primary w-full">Volver a Perfil</VolverAOrigen>
           : <Link href={activos ? '/mi-lista' : '/agregar'} className="gr-btn-primary w-full">{activos ? 'Ir a mi lista' : 'Agregar mi primer deseo'}</Link>}
         <Link href={`/l/${lista.shareToken}/perfil`} className="gr-btn w-full">Ver cómo me ven</Link>
       </div>

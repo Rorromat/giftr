@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { SeguirDeLargo } from '@/components/SeguirDeLargo'
 import { Insignia } from '@/components/ui'
 
 /**
@@ -8,6 +9,7 @@ import { Insignia } from '@/components/ui'
 export default function NoEncontrado() {
   return (
     <main className="flex min-h-[85dvh] flex-col items-center justify-center gap-4 py-12 text-center">
+      <SeguirDeLargo />
       <Insignia size={120} fontSize={64} label="No está">?</Insignia>
       <h1 className="gr-title">Esto no está</h1>
       <p className="text-[15px] font-medium leading-snug">

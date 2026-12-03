@@ -1581,6 +1581,49 @@ body:has(main[aria-busy="true"], .gr-cargando[aria-busy="true"]) .gr-arranque:no
 }
 @keyframes gr-sheet-aparece { from { opacity: 0; transform: translateY(16px) scale(0.98); } }
 
+
+/* Tapado (<Tapado>): a quién le regalás en el amigo invisible, tapado cada vez que se entra. Lo de abajo, borroso y
+   apagado; encima, la tinta invisible (un canvas con puntitos que flotan, del color del texto) que se esfuma en los
+   bordes; y "Revelar" de vidrio. Al revelar, lo de abajo se aclara un toque después de que la tinta sale despedida. */
+.gr-tapado { position: relative; isolation: isolate; width: 100%; display: flex; flex-direction: column; align-items: center; }
+.gr-tapado__contenido {
+  display: flex; width: 100%; flex-direction: column; align-items: center; gap: 0.5rem; outline: none;
+  transition: filter 750ms cubic-bezier(0.2, 0.8, 0.2, 1) 90ms, opacity 600ms ease 90ms, transform 750ms cubic-bezier(0.2, 0.8, 0.2, 1) 90ms;
+}
+.gr-tapado[data-tapado] .gr-tapado__contenido {
+  filter: blur(18px) saturate(1.6); opacity: 0.42; transform: scale(0.96); user-select: none;
+  transition-duration: 450ms; transition-delay: 0s;
+}
+.gr-tapado__tinta {
+  position: absolute; inset: -14px -10px; z-index: 1; width: calc(100% + 20px); height: calc(100% + 28px); pointer-events: none;
+  -webkit-mask-image: radial-gradient(closest-side, #000 72%, transparent);
+  mask-image: radial-gradient(closest-side, #000 72%, transparent);
+}
+.gr-tapado__velo {
+  position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; border-radius: var(--gr-radius-lg); cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: opacity 260ms ease, transform 260ms ease;
+}
+.gr-tapado:not([data-tapado]) .gr-tapado__velo { opacity: 0; transform: scale(1.06); pointer-events: none; }
+.gr-tapado__velo:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.gr-tapado__boton {
+  display: inline-flex; min-height: 48px; align-items: center; gap: 8px; padding-inline: 22px; border-radius: 999px;
+  border: 1px solid color-mix(in oklch, currentColor 30%, transparent);
+  background: color-mix(in oklch, currentColor 14%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklch, currentColor 26%, transparent), 0 10px 30px -10px rgb(0 0 0 / 0.45);
+  -webkit-backdrop-filter: blur(14px) saturate(1.8); backdrop-filter: blur(14px) saturate(1.8);
+  font-size: 16px; font-weight: 700; letter-spacing: -0.01em;
+  animation: gr-tapado-respira 3.2s ease-in-out infinite;
+}
+.gr-tapado__velo:active .gr-tapado__boton { transform: scale(0.96); animation: none; }
+.gr-tapado__pista { font-size: 13px; font-weight: 600; opacity: 0.75; text-shadow: 0 1px 8px rgb(0 0 0 / 0.25); }
+@keyframes gr-tapado-respira { 50% { transform: scale(1.035); } }
+.gr-tapado__tapar {
+  display: inline-flex; min-height: 44px; align-items: center; gap: 6px; margin-top: 2px; padding-inline: 14px;
+  font-size: 13px; font-weight: 700; opacity: 0.8; transition: opacity 300ms ease 400ms;
+}
+.gr-tapado[data-tapado] .gr-tapado__tapar { visibility: hidden; opacity: 0; transition: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .gr-btn, .gr-btn-primary, .gr-nav, .gr-nav__tabs, .gr-nav__tabs a { transition: none; }
   .gr-nav__tabs a[data-marcado] svg { animation: none; }
@@ -1608,4 +1651,8 @@ body:has(main[aria-busy="true"], .gr-cargando[aria-busy="true"]) .gr-arranque:no
   .gr-aviso-icono[data-mueve] > svg, .gr-aviso-icono[data-mueve] .gr-aviso__punto { animation: none; }
   /* el moño quieto mientras carga (sin pegarse ni latir), y se va de una */
   .gr-arranque, .gr-arranque * { animation: none !important; transition: none !important; }
+  /* a quién le regalás: se destapa y se tapa con un fundido corto, sin agrandarse; el botón, quieto */
+  .gr-tapado__contenido, .gr-tapado[data-tapado] .gr-tapado__contenido { transform: none; transition: filter 150ms ease, opacity 150ms ease; }
+  .gr-tapado__velo, .gr-tapado:not([data-tapado]) .gr-tapado__velo { transform: none; transition: opacity 150ms ease; }
+  .gr-tapado__boton { animation: none; }
 }

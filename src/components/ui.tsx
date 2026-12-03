@@ -145,9 +145,10 @@ export function QuizasLink({ href, className, children }: { href: string | null;
 }
 
 /**
- * "Volver". origen: en las pantallas a las que se llega desde varios lados (Avisos, Perfil, la lista de alguien), lleva a
- * donde la persona estaba y `href` queda de respaldo (ver VolverAOrigen). pantalla: su ruta; volver: el ?volver= que le
- * llegó, si la pantalla lo leyó (si no, lo lee el navegador).
+ * "Volver": a donde la persona estaba, igual que atrás al deslizar (ver VolverAOrigen); `href` es adonde va si entró
+ * directo (un link, una notificación). origen: en las pantallas a las que se llega desde varios lados (Avisos, Perfil, la
+ * lista de alguien), sin historial va al ?volver= con que se abrió. pantalla: su ruta; volver: el ?volver= que le llegó,
+ * si la pantalla lo leyó (si no, lo lee el navegador).
  */
 export function BackLink({ href, label, vidrio = false, origen }: {
   href: string; label: string
@@ -155,12 +156,7 @@ export function BackLink({ href, label, vidrio = false, origen }: {
   vidrio?: boolean | 'oscuro'
   origen?: { pantalla: string; volver?: unknown }
 }) {
-  if (origen) return <VolverAOrigen respaldo={href} pantalla={origen.pantalla} volver={origen.volver} vidrio={vidrio} />
-  return (
-    <Link href={href} aria-label={label} className={`gr-icon-btn${vidrio === 'oscuro' ? ' gr-vidrio-oscuro' : vidrio ? ' gr-vidrio' : ''}`}>
-      <Icon name="back" size={20} strokeWidth={2.4} />
-    </Link>
-  )
+  return <VolverAOrigen respaldo={href} label={label} pantalla={origen?.pantalla} volver={origen?.volver} vidrio={vidrio} />
 }
 
 /**

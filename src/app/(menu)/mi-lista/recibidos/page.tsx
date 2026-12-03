@@ -8,6 +8,7 @@ import { postEvento } from '@/lib/post-evento'
 import { BotonEnviar } from '@/components/BotonEnviar'
 import { AgradecerPorWhatsApp } from '@/components/PostEvento'
 import { Icon, ItemPhoto, PageHeader, Seccion } from '@/components/ui'
+import { VolverAOrigen } from '@/components/Volver'
 
 /**
  * "¿Qué te regalaron?": después de su cumple, el dueño tilda de sus deseos los que recibió y los manda todos de una vez
@@ -55,7 +56,7 @@ export default async function QueTeRegalaron({ searchParams }: { searchParams: P
             <Link href="/mi-lista#mis-deseos" className="gr-btn gr-btn--sm self-start">Repasar mi lista</Link>
           </section>
         )}
-        <Link href="/mi-lista" className="gr-btn-primary">Volver a Mi lista</Link>
+        <VolverAOrigen respaldo="/mi-lista" exacto className="gr-btn-primary">Volver a Mi lista</VolverAOrigen>
       </Seccion>
     )
   }
@@ -71,7 +72,7 @@ export default async function QueTeRegalaron({ searchParams }: { searchParams: P
       {activos.length === 0 ? (
         <div className="gr-empty flex flex-col items-center gap-3 py-8 text-center">
           <p>No te queda nada en la lista para marcar.</p>
-          <Link href="/mi-lista" className="gr-btn gr-btn--sm">Volver a Mi lista</Link>
+          <VolverAOrigen respaldo="/mi-lista" exacto className="gr-btn gr-btn--sm">Volver a Mi lista</VolverAOrigen>
         </div>
       ) : (
         <form action={marcarRecibidosAction} className="flex flex-col gap-5">

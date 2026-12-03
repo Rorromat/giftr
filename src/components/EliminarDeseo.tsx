@@ -2,6 +2,7 @@
 
 import { useRef } from 'react'
 import { borrarDeseoAction } from '@/app/actions'
+import { anotarQueYaNoEsta } from '@/lib/historial'
 import { BotonEnviar } from '@/components/BotonEnviar'
 import { Icon } from '@/components/ui'
 
@@ -29,7 +30,8 @@ export function EliminarDeseo({ itemId, titulo }: { itemId: string; titulo: stri
             Se borra de tu lista y no se puede deshacer. Si solo lo querés sacar, usá «Ya lo tengo» o «Ya no lo quiero»: esos se
             pueden volver a poner.
           </p>
-          <form action={borrarDeseoAction} className="mt-1">
+          {/* el deseo y su Editar quedan atrás en el historial: atrás ya no vuelve a ellos */}
+          <form action={borrarDeseoAction} onSubmit={() => anotarQueYaNoEsta(`/deseo/${itemId}`, `/editar/${itemId}`)} className="mt-1">
             <input type="hidden" name="itemId" value={itemId} />
             <BotonEnviar pendiente="Eliminando…" className="gr-btn h-12 w-full border-red-600 bg-red-600 text-white">Sí, eliminarlo</BotonEnviar>
           </form>

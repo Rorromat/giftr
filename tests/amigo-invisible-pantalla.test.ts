@@ -4,7 +4,7 @@ import { createTestDb } from './helpers'
 import type { Db } from '@/db/types'
 import { upsertUserFromGoogle } from '@/lib/users'
 import { hoyLocal } from '@/lib/events'
-import { amigoInvisibleParaViewer, crearAmigoInvisible, linkDelJuego, responderJuego, sortear, unirsePorLink } from '@/lib/amigo-invisible'
+import { amigoInvisibleParaViewer, crearAmigoInvisible, linkDelJuego, preguntar, responderJuego, responderPregunta, sortear, unirsePorLink, verAQuienLeRegalo } from '@/lib/amigo-invisible'
 
 // Las pantallas del amigo invisible por link: la invitación que abre cualquiera (con o sin cuenta), el juego del que
 // organiza (con "Invitar por WhatsApp" y, si alguien se sumó o se bajó después, "Volver a sortear" con su advertencia) y
@@ -174,4 +174,34 @@ test('en Regalos, armar un amigo invisible está arriba y dice para qué sirve',
   const conJuego = renderToStaticMarkup(await MisRegalos())
   expect(conJuego).toContain('+ Armar uno')
   expect(conJuego.indexOf('Oficina')).toBeLessThan(conJuego.indexOf('Todavía no reservaste nada'))
+})
+
+test('a quién le regalás llega tapado cada vez (borroso, con "Revelar"), y las preguntas no dicen su nombre', async () => {
+  const s = await setup()
+  for (const u of [s.sofi, s.rodri]) await unirsePorLink(h.db, s.token, u.id)
+  await sortear(h.db, s.id, s.euge.id, async () => 201)
+  await verAQuienLeRegalo(h.db, s.id, s.euge.id)
+  const v = (await amigoInvisibleParaViewer(h.db, s.id, s.euge.id))!
+  const nombre = v.meToca!.persona.nombre
+  // le pregunta y le contesta
+  expect(await preguntar(h.db, s.id, s.euge.id, '¿Qué talle usás?', async () => 201)).toBe(true)
+  const [p] = (await amigoInvisibleParaViewer(h.db, s.id, v.meToca!.persona.id))!.preguntasParaMi
+  await responderPregunta(h.db, p.id, v.meToca!.persona.id, 'M', async () => 201)
+
+  h.session = { userId: s.euge.id }
+  const html = await juego(s.id)
+  expect(html).toContain('TE TOCÓ')
+  // el nombre está, pero adentro de lo tapado: borroso, sin poder tocarse ni leerse en voz alta
+  const tapado = html.slice(html.indexOf('class="gr-tapado"'))
+  expect(html).toMatch(/class="gr-tapado" data-tapado=""/)
+  expect(tapado).toMatch(/class="gr-tapado__contenido" inert="" aria-hidden="true"/)
+  expect(html.indexOf(nombre)).toBeGreaterThan(html.indexOf('class="gr-tapado"'))
+  expect(html).toContain('aria-label="Revelar a quién le regalás"')
+  expect(html).toContain('Fijate que nadie esté mirando')
+  // abajo, en las preguntas, tampoco aparece (si no, se vería aunque esté tapado)
+  const desde = html.indexOf('id="preguntas"')
+  const preguntas = html.slice(desde, html.indexOf('</section>', desde))
+  expect(preguntas).toContain('Preguntale algo a quien le regalás, sin que sepa que sos vos')
+  expect(preguntas).toContain('<b>Contestó:</b> M')
+  expect(preguntas).not.toContain(nombre.split(' ')[0])
 })

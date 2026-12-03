@@ -5,6 +5,7 @@ import { db } from '@/db'
 import { createGroupAction } from '@/app/actions'
 import { misAmigos, personas } from '@/lib/amigos'
 import { Icon, PageHeader } from '@/components/ui'
+import { VolverAOrigen } from '@/components/Volver'
 import { BotonEnviar } from '@/components/BotonEnviar'
 import { ElegirAmigos } from '@/components/Dividir'
 import { FotoDeLista } from '@/components/FotoDeLista'
@@ -65,7 +66,8 @@ export default async function NuevoGrupo({ searchParams }: { searchParams: Promi
       {/* lo que eligió, con la vuelta a mano: equivocarse de ocasión no es volver a empezar */}
       <p className="flex items-center justify-center gap-2 text-sm text-gr-muted">
         <span className="flex items-center gap-1.5 font-semibold text-gr-ink"><Icon name={d.icono} size={16} strokeWidth={2.2} />{d.nombre}</span>
-        <Link href="/grupos/nuevo" className="gr-toque font-semibold underline underline-offset-4">Cambiar</Link>
+        {/* como la flecha: vuelve al paso de antes (si no, atrás iba y venía entre los dos pasos) */}
+        <VolverAOrigen respaldo="/grupos/nuevo" exacto className="gr-toque font-semibold underline underline-offset-4">Cambiar</VolverAOrigen>
       </p>
 
       <form action={createGroupAction} className="mt-3 flex flex-col gap-5">
