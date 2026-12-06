@@ -38,7 +38,7 @@ import { hace, novedadesDeAmigos, robarDeseo, type Novedad } from '@/lib/novedad
 import { invitarARegalo, responderInvitacion } from '@/lib/invitaciones'
 import { crearSorpresa, editarSorpresa, type ParaElegido } from '@/lib/sorpresas'
 import {
-  borrarAmigoInvisible, cambiarExcluidos, cambiarLinkDelJuego, cerrarAltas, crearAmigoInvisible, dejarVolverAlJuego, editarAmigoInvisible,
+  borrarAmigoInvisible, cambiarExcluidos, cambiarGenteDelJuego, cambiarLinkDelJuego, cerrarAltas, crearAmigoInvisible, dejarVolverAlJuego, editarAmigoInvisible,
   invitarAlJuego, marcarYaLoTengo, preguntar, responderJuego, responderPregunta, revelarQuienMeRegalo, sacarDelJuego, sortear, unirsePorLink,
   verAQuienLeRegalo, type DatosJuego,
 } from '@/lib/amigo-invisible'
@@ -1299,10 +1299,17 @@ export async function crearAmigoInvisibleAction(formData: FormData) {
   redirect(rutaJuego(r.id))
 }
 
+/**
+ * "Guardar cambios" en Editar: los datos del juego y, antes del sorteo, quiénes juegan (ver cambiarGenteDelJuego). Si
+ * los datos no van, no se toca nada y vuelve a Editar diciéndolo.
+ */
 export async function editarAmigoInvisibleAction(formData: FormData) {
   const userId = await usuarioRegalador()
   const id = str(formData, 'id') ?? ''
   if (!(await editarAmigoInvisible(db, id, userId, datosJuego(formData)))) redirect(`${rutaJuego(id)}/editar?error=1`)
+  const lista = (k: string) => formData.getAll(k).filter((v): v is string => typeof v === 'string')
+  const cambios = { sacar: lista('sacar'), volver: lista('volver'), invitar: amigosDelForm(formData) }
+  if (cambios.sacar.length || cambios.volver.length || cambios.invitar.length) await cambiarGenteDelJuego(db, id, userId, cambios)
   revalidarJuego(id)
   redirect(rutaJuego(id))
 }

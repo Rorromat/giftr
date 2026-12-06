@@ -426,6 +426,23 @@ export async function sacarDelJuego(db: Db, id: string, organizadorId: string, u
   return true
 }
 
+/**
+ * Quiénes juegan, desde Editar y antes del sorteo (con el sorteo hecho, sacar a alguien le cambia a otro a quién le
+ * regala: eso se hace desde el juego, que lo explica). sacar: los que se van (ver sacarDelJuego). volver: los que había
+ * sacado y vuelven: si es su amigo le llega la invitación de nuevo; si no, puede entrar otra vez con el link. invitar:
+ * amigos nuevos (ver sumarInvitados). Primero se saca, así lo que se libera del tope sirve para los que se invitan.
+ */
+export async function cambiarGenteDelJuego(db: Db, id: string, organizadorId: string,
+  cambios: { sacar: string[]; volver: string[]; invitar: string[] }, enviar?: Enviar): Promise<boolean> {
+  const j = await delOrganizador(db, id, organizadorId)
+  if (!j || j.sorteadoAt || yaPaso(j)) return false
+  for (const userId of new Set(cambios.sacar)) await sacarDelJuego(db, id, organizadorId, userId, enviar)
+  const vuelven = [...new Set(cambios.volver)].filter((userId) => !cambios.sacar.includes(userId))
+  for (const userId of vuelven) await dejarVolverAlJuego(db, id, organizadorId, userId)
+  await sumarInvitados(db, j, organizadorId, [...vuelven, ...cambios.invitar], enviar)
+  return true
+}
+
 /** "Dejar que vuelva": el que había sacado puede entrar de nuevo con el link (o invitándolo). */
 export async function dejarVolverAlJuego(db: Db, id: string, organizadorId: string, userId: string): Promise<boolean> {
   const j = await delOrganizador(db, id, organizadorId)

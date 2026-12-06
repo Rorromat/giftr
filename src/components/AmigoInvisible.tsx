@@ -263,8 +263,9 @@ export function ArmarJuego({ fecha }: { fecha?: FechaEspecial }) {
 /**
  * Armar (o editar) un amigo invisible: si es para una fecha especial o aparte, nombre, temática, la regla (si juegan con una,
  * ver ElegirRegla), presupuesto, cuándo se dan los regalos y, al armarlo, a qué amigos invitar ya (al resto, con el link
- * que da el juego una vez armado). editar: el que ya está (sin elegir amigos: a más se los invita desde el juego).
- * propuestas: el día de cada fecha especial, para completarlo al elegirla.
+ * que da el juego una vez armado). editar: el que ya está; con gente (antes del sorteo), también quiénes juegan: sacar,
+ * dejar volver e invitar (ver QuienesJuegan), todo con el mismo "Guardar cambios". Ya sorteado, eso se hace desde el
+ * juego. propuestas: el día de cada fecha especial, para completarlo al elegirla.
  */
 export function FormJuego({ fechaEspecial, propuestas, amigos, hoy, error, inicial, editar }: {
   fechaEspecial: FechaEspecial | null
@@ -273,7 +274,7 @@ export function FormJuego({ fechaEspecial, propuestas, amigos, hoy, error, inici
   hoy: string
   error: boolean
   inicial: { nombre: string; descripcion: string; presupuesto: string; fecha: string; regla: string | null }
-  editar?: { id: string }
+  editar?: { id: string; gente?: { v: VistaJuego; paraInvitar: Persona[]; link: string | null }; sorteado?: boolean }
 }) {
   return (
     <form action={editar ? editarAmigoInvisibleAction : crearAmigoInvisibleAction} className="mt-1 flex flex-col gap-4">
@@ -312,6 +313,15 @@ export function FormJuego({ fechaEspecial, propuestas, amigos, hoy, error, inici
         </label>
       </div>
 
+      {editar?.gente && <QuienesJuegan {...editar.gente} />}
+      {editar?.sorteado && (
+        <p className="rounded-gr-md bg-gr-soft px-4 py-3 text-sm leading-snug font-medium">
+          Ya se sorteó: para sumar o sacar a alguien, andá a{' '}
+          <Link href={`/invisible/${editar.id}#invitar`} className="font-semibold underline underline-offset-2">Sumar gente</Link>, en el
+          juego, que te dice qué cambia para cada uno.
+        </p>
+      )}
+
       {!editar && (
         <div className="flex flex-col gap-2.5">
           <p className="gr-label">¿Quiénes juegan?</p>
@@ -342,6 +352,102 @@ export function FormJuego({ fechaEspecial, propuestas, amigos, hoy, error, inici
 
 const ESTADOS: Record<VistaJuego['gente'][number]['estado'], string> = { juega: 'Juega ✓', invitado: 'Esperando', no_juega: 'No juega' }
 
+/** "Sacar" o "Que vuelva" de una fila: un botón que tilda (al guardar se hace), y "Deshacer" para destildarlo. */
+function TildeDeFila({ name, value, accion, etiqueta }: { name: string; value: string; accion: string; etiqueta: string }) {
+  return (
+    <label className="gr-btn gr-btn--sm flex-none cursor-pointer px-3.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-gr-ink">
+      <input type="checkbox" name={name} value={value} aria-label={etiqueta} className="sr-only" />
+      <span className="group-has-[:checked]/fila:hidden">{accion}</span>
+      <span className="hidden group-has-[:checked]/fila:inline">Deshacer</span>
+    </label>
+  )
+}
+
+/**
+ * En Editar, antes del sorteo: quiénes juegan. Cada uno con cómo está y "Sacar" (sale al guardar; deja de ver el juego y
+ * no vuelve a entrar con el link), los que sacó con "Que vuelva", y para sumar: tus amigos de GiftR para tildar (les
+ * llega la invitación al guardar) y el link para los demás.
+ */
+function QuienesJuegan({ v, paraInvitar, link }: { v: VistaJuego; paraInvitar: Persona[]; link: string | null }) {
+  const fila = 'group/fila flex min-h-14 items-center gap-3 py-2'
+  const tachado = 'group-has-[:checked]/fila:text-gr-muted group-has-[:checked]/fila:line-through'
+  return (
+    <section id="gente" aria-labelledby="gente-editar" className="flex scroll-mt-6 flex-col gap-2.5">
+      <h2 id="gente-editar" className="gr-label">Quiénes juegan</h2>
+      <ul className="flex flex-col divide-y divide-gr-line rounded-gr-md border border-gr-line bg-gr-surface px-3">
+        {v.gente.map((g) => {
+          const yo = g.persona.id === v.organizador.id
+          return (
+            <li key={g.persona.id} className={fila}>
+              <AvatarSticker nombre={g.persona.nombre} foto={g.persona.foto} size={36} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className={`truncate text-[15px] font-semibold ${tachado}`}>{g.persona.nombre}</span>
+                <span className="text-[13px] font-medium text-gr-muted">
+                  <span className="group-has-[:checked]/fila:hidden">{yo ? 'Vos, que lo organizás' : ESTADOS[g.estado]}</span>
+                  <span className="hidden group-has-[:checked]/fila:inline">Sale al guardar</span>
+                </span>
+              </span>
+              {!yo && <TildeDeFila name="sacar" value={g.persona.id} accion="Sacar" etiqueta={`Sacar a ${g.persona.nombre}`} />}
+            </li>
+          )
+        })}
+        {v.sacados.map((p) => (
+          <li key={p.id} className={fila}>
+            <AvatarSticker nombre={p.nombre} foto={p.foto} size={36} />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-[15px] font-semibold text-gr-muted">{p.nombre}</span>
+              <span className="text-[13px] font-medium text-gr-muted">
+                <span className="group-has-[:checked]/fila:hidden">La sacaste</span>
+                <span className="hidden group-has-[:checked]/fila:inline">Vuelve al guardar</span>
+              </span>
+            </span>
+            <TildeDeFila name="volver" value={p.id} accion="Que vuelva" etiqueta={`Que ${p.nombre} vuelva`} />
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs leading-snug text-gr-muted">
+        El que sacás deja de ver el juego y no vuelve a entrar con el link. Si es tu amigo y lo dejás volver, le llega la
+        invitación de nuevo; si no, puede entrar otra vez con el link.
+      </p>
+
+      {v.lleno ? (
+        <p role="status" className="rounded-gr-md bg-gr-soft px-4 py-3 text-sm font-medium">
+          Ya son {MAX_JUGADORES}: para sumar a alguien más, sacá a otro.
+        </p>
+      ) : (
+        <>
+          {paraInvitar.length > 0 && (
+            <div className="mt-2 flex flex-col gap-2.5">
+              <p className="text-[15px] font-semibold">Invitar a tus amigos de GiftR</p>
+              <ElegirAmigos amigos={paraInvitar} ambito="amigos-editar-juego" />
+              <p className="text-xs leading-snug text-gr-muted">A los que tildes les llega la invitación al guardar, y cada uno dice si juega.</p>
+            </div>
+          )}
+          {link && !v.altasCerradas ? (
+            <div className="mt-2 flex flex-col gap-2.5">
+              <p className="text-[15px] font-semibold">{paraInvitar.length ? 'O mandá el link' : 'Invitá con el link'}</p>
+              <p className="-mt-1.5 text-[13px] leading-snug text-gr-muted">Se suma cualquiera con su cuenta, aunque no sea tu amigo en GiftR.</p>
+              <a href={`https://wa.me/?text=${encodeURIComponent(textoParaInvitar(v, link))}`} target="_blank"
+                 className="gr-btn-primary gr-btn--sm justify-center gap-2">
+                <Icon name="users" size={18} />
+                Invitar por WhatsApp
+              </a>
+              <div className="flex items-center gap-2 rounded-full bg-gr-soft py-1.5 pl-4 pr-1.5">
+                <p className="min-w-0 flex-1 truncate text-[13px] font-medium">{link.replace(/^https?:\/\//, '')}</p>
+                <CopyLinkButton url={link} />
+              </div>
+            </div>
+          ) : v.altasCerradas && (
+            <p className="rounded-gr-md bg-gr-soft px-4 py-3 text-sm font-medium">
+              Cerraste las altas: el link no suma a nadie. Las abrís desde el juego, en «Sumar gente».
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
 /** Los datos del juego: cuándo, hasta cuánto, quién organiza y la temática. */
 export function DatosDelJuego({ v }: { v: VistaJuego }) {
   const regla = leerRegla(v.regla)
@@ -350,7 +456,13 @@ export function DatosDelJuego({ v }: { v: VistaJuego }) {
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-3">
           <TileJuego f={v.fechaEspecial} />
-          <h2 className="gr-title min-w-0 [overflow-wrap:anywhere]">{v.nombre}</h2>
+          <h2 className="gr-title min-w-0 flex-1 [overflow-wrap:anywhere]">{v.nombre}</h2>
+          {/* todo se cambia desde ahí: los datos, la regla y, antes del sorteo, quiénes juegan */}
+          {v.soyOrganizador && (
+            <Link href={`/invisible/${v.id}/editar`} className="gr-btn gr-btn--sm flex-none gap-1.5 px-3.5">
+              <Icon name="lapiz" size={16} />Editar
+            </Link>
+          )}
         </div>
         <p className="text-[14px] leading-snug text-gr-muted">
           {v.cuando}{v.dias >= 0 && ` (${enDias(v.dias)})`}
@@ -415,6 +527,9 @@ export function GenteDelJuego({ v }: { v: VistaJuego }) {
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="gente-titulo" className="gr-label">{v.sorteado ? `Juegan ${juegan.length}` : `${juegan.length} juegan · ${v.gente.length} invitados`}</h2>
         {v.sorteado && <span className="text-xs font-semibold text-gr-muted">{juegan.filter((g) => g.vio).length} ya vieron a quién les toca</span>}
+        {!v.sorteado && v.soyOrganizador && v.dias >= 0 && (
+          <Link href={`/invisible/${v.id}/editar#gente`} className="gr-toque flex-none text-sm font-semibold text-gr-acento-texto">Sumar o sacar</Link>
+        )}
       </div>
       <ul className="flex flex-col divide-y divide-gr-line rounded-gr-md border border-gr-line bg-gr-surface px-3">
         {lista.map((g) => (
@@ -522,7 +637,14 @@ export function SumarGente({ v, link, paraInvitar }: { v: VistaJuego; link: stri
         </div>
       )}
 
-      {paraInvitar.length > 0 && (
+      {/* antes del sorteo, invitar a tus amigos, sacar y dejar volver están en Editar (ver QuienesJuegan) */}
+      {!v.sorteado && (
+        <Link href={`/invisible/${v.id}/editar#gente`} className={`${LINK_DE_TEXTO} gap-2`}>
+          <Icon name="users" size={17} />Invitar a tus amigos de GiftR o sacar a alguien
+        </Link>
+      )}
+
+      {v.sorteado && paraInvitar.length > 0 && (
         <details className="group flex flex-col">
           <summary className={`${LINK_DE_TEXTO} cursor-pointer list-none gap-2 [&::-webkit-details-marker]:hidden`}>
             <Icon name="users" size={17} />Invitar a tus amigos de GiftR
@@ -536,7 +658,7 @@ export function SumarGente({ v, link, paraInvitar }: { v: VistaJuego; link: stri
       )}
 
       {/* el que entró por error (o con un link que circuló de más): lo saca el que organiza, sin cambiarles el link a los demás */}
-      {sacables.length > 0 && (
+      {v.sorteado && sacables.length > 0 && (
         <details className="group flex flex-col">
           <summary className={`${LINK_DE_TEXTO} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>¿Alguien se sumó por error?</summary>
           <p className="text-[13px] leading-snug text-gr-muted">Podés sacarlo: deja de ver el juego y no vuelve a entrar con el link.</p>
@@ -553,7 +675,7 @@ export function SumarGente({ v, link, paraInvitar }: { v: VistaJuego; link: stri
           })}
         </details>
       )}
-      {v.sacados.length > 0 && (
+      {v.sorteado && v.sacados.length > 0 && (
         <ul className="flex flex-col gap-1.5">
           {v.sacados.map((p) => (
             <li key={p.id} className="flex min-h-11 items-center gap-2 rounded-gr-md bg-gr-soft px-3.5">
@@ -850,16 +972,12 @@ export function Bajarme({ v }: { v: VistaJuego }) {
   )
 }
 
-/** Abajo, para el que organiza: editar y borrar. */
-export function EditarYBorrar({ v }: { v: VistaJuego }) {
-  if (!v.soyOrganizador) return null
+/** Al final de Editar, para el que organiza: borrarlo (para todos). */
+export function BorrarJuego({ id }: { id: string }) {
   return (
-    <div className="flex flex-col items-center gap-1 pt-2">
-      <Link href={`/invisible/${v.id}/editar`} className="flex min-h-11 items-center gap-2 text-sm font-semibold underline underline-offset-4">
-        Cambiar nombre, temática, presupuesto o fecha
-      </Link>
+    <div className="flex flex-col items-center pt-4">
       <Confirmar resumen="Borrar este amigo invisible" boton="Sí, borrarlo" action={borrarAmigoInvisibleAction}
-                 ocultos={{ id: v.id }} className="items-center">
+                 ocultos={{ id }} className="items-center">
         Se borra para todos, con el sorteo y las preguntas. No se puede deshacer.
       </Confirmar>
     </div>

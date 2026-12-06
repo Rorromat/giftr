@@ -9,7 +9,7 @@ import { upsertUserFromGoogle } from '@/lib/users'
 import { pedirAmistad } from '@/lib/amigos'
 import { guardarSuscripcion, type Aviso, type Enviar } from '@/lib/codazos'
 import {
-  amigoInvisibleParaViewer, asignar, borrarAmigoInvisible, cambiarExcluidos, crearAmigoInvisible, editarAmigoInvisible, invitarAlJuego,
+  amigoInvisibleParaViewer, asignar, borrarAmigoInvisible, cambiarExcluidos, cambiarGenteDelJuego, crearAmigoInvisible, editarAmigoInvisible, invitarAlJuego,
   estadoDeJuegos, marcarYaLoTengo, misAmigosInvisibles, preguntar, tambienTeToco, responderJuego, responderPregunta, revelarQuienMeRegalo, sortear, verAQuienLeRegalo,
 } from '@/lib/amigo-invisible'
 import { guardarRegla, leerRegla, loQueTeToca, reglaDe, turnoEnElRobo } from '@/lib/reglas-invisible'
@@ -142,6 +142,43 @@ test('armarlo: invita solo a sus amigos, les llega el aviso, y cada uno contesta
   // una fecha que ya pasó, o sin nombre, no
   expect(await crearAmigoInvisible(s.db, s.euge.id, { nombre: 'Viejo', fecha: '2020-01-01' }, [])).toEqual({ ok: false, reason: 'datos' })
   expect(await crearAmigoInvisible(s.db, s.euge.id, { nombre: '  ', fecha: enDias(5) }, [])).toEqual({ ok: false, reason: 'datos' })
+})
+
+test('Editar, antes del sorteo: sacar, dejar volver e invitar a sus amigos, todo junto; ya sorteado, eso no', async () => {
+  const s = await setup()
+  const caro = await usuario(s.db, 'Caro')
+  await amigos(s.db, s.euge.id, caro.id)
+  await guardarSuscripcion(s.db, caro.id, { endpoint: `https://fcm.googleapis.com/fcm/send/${caro.id}`, keys: CLAVES })
+  const gente = async () => (await amigoInvisibleParaViewer(s.db, s.id, s.euge.id))!.gente.map((g) => [g.persona.nombre, g.estado]).sort()
+  const sacados = async () => (await amigoInvisibleParaViewer(s.db, s.id, s.euge.id))!.sacados.map((p) => p.nombre)
+  s.enviados.length = 0
+
+  // solo el que organiza
+  expect(await cambiarGenteDelJuego(s.db, s.id, s.sofi.id, { sacar: [s.juan.id], volver: [], invitar: [] })).toBe(false)
+  // saca a Juan e invita a Caro; a él no se saca, y a Ana (no es su amiga) no la invita
+  expect(await cambiarGenteDelJuego(s.db, s.id, s.euge.id, { sacar: [s.juan.id, s.euge.id], volver: [], invitar: [caro.id, s.ana.id] }, s.enviar)).toBe(true)
+  expect(await gente()).toEqual([['Caro', 'invitado'], ['Euge', 'juega'], ['Rodri', 'invitado'], ['Sofi', 'invitado']])
+  expect(await sacados()).toEqual(['Juan'])
+  expect(await amigoInvisibleParaViewer(s.db, s.id, s.juan.id)).toBeNull()
+  expect(await amigoInvisibleParaViewer(s.db, s.id, s.ana.id)).toBeNull()
+  expect(s.enviados.filter((e) => e.para === caro.id).map((e) => e.aviso.title)).toEqual(['🎅 Euge te invita a un amigo invisible'])
+
+  // Juan vuelve: es su amigo, así que le llega la invitación de nuevo
+  s.enviados.length = 0
+  expect(await cambiarGenteDelJuego(s.db, s.id, s.euge.id, { sacar: [], volver: [s.juan.id], invitar: [] }, s.enviar)).toBe(true)
+  expect(await gente()).toEqual([['Caro', 'invitado'], ['Euge', 'juega'], ['Juan', 'invitado'], ['Rodri', 'invitado'], ['Sofi', 'invitado']])
+  expect(await sacados()).toEqual([])
+  expect(s.enviados.map((e) => [e.para, e.aviso.title])).toEqual([[s.juan.id, '🎅 Euge te invita a un amigo invisible']])
+  // sacar y que vuelva el mismo, a la vez: se va
+  expect(await cambiarGenteDelJuego(s.db, s.id, s.euge.id, { sacar: [caro.id], volver: [caro.id], invitar: [] })).toBe(true)
+  expect(await sacados()).toEqual(['Caro'])
+
+  // ya sorteado, sacar a uno le cambia a otro a quién le regala: eso se hace desde el juego, que lo explica
+  for (const u of [s.sofi, s.rodri]) expect(await responderJuego(s.db, s.id, u.id, true)).toBe(true)
+  expect(await sortear(s.db, s.id, s.euge.id, s.enviar)).toEqual({ ok: true })
+  expect(await cambiarGenteDelJuego(s.db, s.id, s.euge.id, { sacar: [s.sofi.id], volver: [caro.id], invitar: [] })).toBe(false)
+  expect(await gente()).toContainEqual(['Sofi', 'juega'])
+  expect(await sacados()).toEqual(['Caro'])
 })
 
 test('EL TEST DE ORO del amigo invisible: a quién le regala cada uno lo sabe solo él', async () => {

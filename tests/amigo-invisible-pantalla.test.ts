@@ -22,13 +22,15 @@ vi.mock('next/navigation', () => ({
 
 import Unirme from '@/app/invisible/unirme/[token]/page'
 import Juego from '@/app/(menu)/invisible/[id]/page'
+import Editar from '@/app/(menu)/invisible/[id]/editar/page'
 import MisRegalos from '@/app/(menu)/(regalos)/regalos/page'
-import { unirseAlJuegoAction } from '@/app/actions'
+import { editarAmigoInvisibleAction, unirseAlJuegoAction } from '@/app/actions'
 
 const enDias = (n: number) => new Date(hoyLocal().getTime() + n * 86400_000).toISOString().slice(0, 10)
 const usuario = (nombre: string) => upsertUserFromGoogle(h.db, { googleId: `g-${nombre}`, email: `${nombre.toLowerCase()}@test.com`, nombre })
 const unirme = async (token: string) => renderToStaticMarkup(await Unirme({ params: Promise.resolve({ token }) }))
 const juego = async (id: string) => renderToStaticMarkup(await Juego({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) }))
+const editar = async (id: string) => renderToStaticMarkup(await Editar({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) }))
 /** A dónde redirige (null si no redirige). */
 async function redirige(p: Promise<unknown>): Promise<string | null> {
   try { await p } catch (e) { return (e as { url?: string }).url ?? null }
@@ -97,12 +99,62 @@ test('el juego, para el que organiza: "Invitar por WhatsApp" con el link; los de
   expect(org).toContain(encodeURIComponent(`/invisible/unirme/${s.token}`))
   expect(org).toContain('Cambiar el link')
   expect(org).toContain('Cerrar las altas')
-  expect(org).toContain('Sacar a Sofi')
+  // antes del sorteo, sacar a alguien o invitar a sus amigos es en Editar, con todo lo demás
+  expect(org).toContain(`href="/invisible/${s.id}/editar"`)
+  expect(org).toContain(`href="/invisible/${s.id}/editar#gente"`)
+  expect(org).toContain('Sumar o sacar')
+  expect(org).not.toContain('Sacar a Sofi')
+  expect(org).not.toContain('Borrar este amigo invisible')
   h.session = { userId: s.sofi.id }
   const jugador = await juego(s.id)
   expect(jugador).not.toContain('wa.me')
   expect(jugador).not.toContain(s.token)
   expect(jugador).not.toContain('Sacar a')
+  expect(jugador).not.toContain('/editar')
+})
+
+test('Editar, antes del sorteo: los datos y quiénes juegan (sacar, que vuelva, invitar, el link), y abajo borrarlo', async () => {
+  const s = await setup()
+  await unirsePorLink(h.db, s.token, s.sofi.id)
+  await unirsePorLink(h.db, s.token, s.rodri.id)
+  h.session = { userId: s.euge.id }
+  const ed = await editar(s.id)
+  expect(ed).toContain('value="Oficina"')
+  expect(ed).toContain('Quiénes juegan')
+  expect(ed).toContain('Vos, que lo organizás')
+  expect(ed).toContain(`name="sacar" value="${s.sofi.id}"`)
+  expect(ed).toContain('Sacar a Sofi')
+  expect(ed).toContain('Sacar a Rodri')
+  expect(ed).not.toContain(`value="${s.euge.id}"`) // a él no se saca
+  expect(ed).toContain('Invitar por WhatsApp')
+  expect(ed).toContain(encodeURIComponent(`/invisible/unirme/${s.token}`))
+  expect(ed).toContain('Borrar este amigo invisible')
+  // el que juega no edita
+  h.session = { userId: s.sofi.id }
+  await expect(editar(s.id)).rejects.toThrow('NEXT_NOT_FOUND')
+
+  // un solo "Guardar cambios": el nombre nuevo y Sofi afuera
+  h.session = { userId: s.euge.id }
+  const fd = form({ id: s.id, nombre: 'Oficina 2026', fecha: enDias(30) })
+  fd.append('sacar', s.sofi.id)
+  expect(await redirige(editarAmigoInvisibleAction(fd))).toBe(`/invisible/${s.id}`)
+  const v = (await amigoInvisibleParaViewer(h.db, s.id, s.euge.id))!
+  expect(v.nombre).toBe('Oficina 2026')
+  expect(v.gente.map((g) => g.persona.nombre)).toEqual(['Euge', 'Rodri'])
+  expect(v.sacados.map((p) => p.nombre)).toEqual(['Sofi'])
+  // la que sacó, con "Que vuelva"
+  const despues = await editar(s.id)
+  expect(despues).toContain(`name="volver" value="${s.sofi.id}"`)
+  expect(despues).toContain('Que Sofi vuelva')
+
+  // ya sorteado, quiénes juegan se cambia desde el juego (que explica qué pasa): Editar lo dice
+  await unirsePorLink(h.db, s.token, s.caro.id)
+  await sortear(h.db, s.id, s.euge.id, async () => 201)
+  const sorteado = await editar(s.id)
+  expect(sorteado).not.toContain('name="sacar"')
+  expect(sorteado).toContain('Ya se sorteó: para sumar o sacar a alguien')
+  expect(sorteado).toContain('Borrar este amigo invisible')
+  expect(await juego(s.id)).toContain('Sacar a Rodri')
 })
 
 test('si alguien se suma después del sorteo, el que organiza lo ve y "Volver a sortear" avisa qué pasa antes de hacerlo', async () => {
