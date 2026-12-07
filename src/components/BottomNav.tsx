@@ -62,7 +62,9 @@ function useAnclajeAbajo(ref: RefObject<HTMLElement | null>) {
         const nav = ref.current
         if (!nav) return
         const alto = document.documentElement.clientHeight
-        const desfase = vv.scale > 1.01 ? 0 : vv.offsetTop + vv.height - alto
+        // tirando para abajo desde arriba de todo, offsetTop da negativo (lo que se ve baja y el layout no): la barra se
+        // subía hasta la mitad de la pantalla. Ese corrimiento no es el del bug, que siempre la deja por arriba de abajo.
+        const desfase = vv.scale > 1.01 ? 0 : Math.max(0, vv.offsetTop) + vv.height - alto
         nav.toggleAttribute('data-teclado', vv.scale <= 1.01 && alto - vv.height > TECLADO_PX)
         if (Math.abs(desfase) < 1) nav.style.removeProperty('--anclaje')
         else nav.style.setProperty('--anclaje', `${Math.round(desfase)}px`)

@@ -123,10 +123,12 @@
      hace solo el iPhone al tocar un campo con letra de menos de 16 px, que deja la pantalla corrida: ningún campo baja de
      ahí. Los que llevan su tamaño con una utilidad, que sea text-base o más (lo fija tests/accesibilidad.test.ts). */
   input, select, textarea { font-size: 16px; }
+  /* Sin el tirón del sistema: en el iPhone la página entera bajaba con el dedo (un hueco arriba y la barra de abajo
+     arrastrada) y en el navegador recargaba todo. Donde tiene sentido va el nuestro (<Refrescar>). Lo que cuenta es el del
+     html: Safari, Firefox y Chrome desde la 140 leen ese (el del body solo lo leía Chrome de antes). */
+  html, body { overscroll-behavior-y: none; }
   body {
     margin: 0;
-    /* sin el tirón del sistema (en el navegador recargaba todo): donde tiene sentido va el nuestro (<Refrescar>) */
-    overscroll-behavior-y: none;
     background: var(--gr-bg);
     color: var(--gr-ink);
     font-family: var(--gr-font-body);
@@ -1102,7 +1104,7 @@ form:has([data-sin-presupuesto]) .gr-campo-presupuesto { display: none; }
 }
 .gr-refrescar[data-suelta] .gr-refrescar__mono { transform: scale(1.18); }
 .gr-refrescar[data-fase="cargando"] .gr-refrescar__mono, .gr-latiendo { animation: gr-latido 1100ms ease-in-out infinite; }
-.gr-refrescar[data-fase="listo"], .gr-refrescar[data-fase="sin-red"] {
+.gr-refrescar[data-fase="listo"], .gr-refrescar[data-fase="sin-red"], .gr-refrescar[data-fase="error"] {
   padding: 0 16px 0 13px;
   background: var(--gr-brand);
   color: var(--gr-on-brand);

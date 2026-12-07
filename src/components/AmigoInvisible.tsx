@@ -878,8 +878,9 @@ export function TeToco({ v, tambien = [] }: { v: VistaJuego; tambien?: string[] 
   return (
     <div id="te-toco" className="flex scroll-mt-6 flex-col items-center gap-2 rounded-gr-xl bg-gr-brand px-5 py-6 text-center text-gr-on-brand">
       <span className="flex items-center gap-1.5 text-[13px] font-semibold tracking-wide text-gr-acento-sobre-tinta"><Icon name="antifaz" size={18} />TE TOCÓ</span>
-      {/* tapado cada vez que se entra, por si alguien mira la pantalla; recién pedido ("Ver a quién le regalo"), se destapa solo */}
-      <Tapado que="a quién le regalás" clave={`invisible:${v.id}`}>
+      {/* tapado cada vez que se entra, por si alguien mira la pantalla; recién pedido ("Ver a quién le regalo"), se destapa solo.
+          Si se sortea de nuevo con la pantalla abierta (llega al actualizar), la persona nueva aparece tapada otra vez */}
+      <Tapado key={persona.id} que="a quién le regalás" clave={`invisible:${v.id}`}>
         <AvatarSticker nombre={persona.nombre} foto={persona.foto} size={84} className="ring-[3px] ring-gr-acento-sobre-tinta" />
         <p className="text-[28px] leading-tight font-semibold [overflow-wrap:anywhere]">{persona.nombre}</p>
         <p className="text-[13px] opacity-80">
