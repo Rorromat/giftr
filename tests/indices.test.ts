@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { and, asc, desc, eq, gt, isNotNull, lt, lte, sql } from 'drizzle-orm'
 import type { PGlite } from '@electric-sql/pglite'
 import { createTestDb } from './helpers'
-import { claims, codazos, comments, groupGifts, idDeFotoDeseo, items, listFollows, lists, notifications, pedidosAfuera } from '@/db/schema'
+import { amigosInvisibles, claims, codazos, comments, groupGifts, idDeFotoDeseo, items, listFollows, lists, notifications, pedidosAfuera } from '@/db/schema'
 import type { Db } from '@/db/types'
 import { noEsDeRegaloGrupal } from '@/lib/claims'
 import { contarPedidosAfuera } from '@/lib/pedidos-afuera'
@@ -59,6 +59,9 @@ test('cada consulta frecuente usa su índice', async () => {
     // la limpieza de fotos subidas: si algún grupo la usa (ver guardarFotoDeseo)
     ['lists_foto_deseo_idx', db.select({ id: lists.id }).from(lists)
       .where(and(isNotNull(lists.fotoUrl), sql`${idDeFotoDeseo(lists.fotoUrl)} = ${UNO}`))],
+    // y si es la portada de algún amigo invisible
+    ['amigos_invisibles_foto_deseo_idx', db.select({ id: amigosInvisibles.id }).from(amigosInvisibles)
+      .where(and(isNotNull(amigosInvisibles.fotoUrl), sql`${idDeFotoDeseo(amigosInvisibles.fotoUrl)} = ${UNO}`))],
   ]
   for (const [indice, q] of casos) expect(await plan(db, q), indice).toContain(indice)
 })

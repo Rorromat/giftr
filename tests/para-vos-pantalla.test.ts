@@ -42,7 +42,7 @@ const tipos = (ps: Pendiente[]) => ps.map((p) => p.tipo)
 const texto = (html: string) => html.replace(/<[^>]+>/g, ' ').replaceAll('&quot;', '"').replace(/\s+/g, ' ')
 
 const juego = (o: Partial<MiJuego>): MiJuego => ({
-  id: 'j', nombre: 'Navidad', regla: null, fecha: enDias(20), fechaEspecial: null, presupuesto: null, dias: 20, miEstado: 'juega', sorteado: false,
+  id: 'j', nombre: 'Navidad', regla: null, fecha: enDias(20), fechaEspecial: null, foto: null, presupuesto: null, dias: 20, miEstado: 'juega', sorteado: false,
   faltaSortearDeNuevo: false, vi: false, revelado: false, organizador: 'Euge', soyOrganizador: false, invitados: 4, contestaron: 4, meToca: null,
   yaLoTengo: false, preguntasSinContestar: 0, ...o,
 })

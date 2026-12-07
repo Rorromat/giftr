@@ -25,10 +25,12 @@ const enDias = (dias: number) => (dias === 0 ? 'es hoy' : dias === 1 ? 'mañana'
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
   const inv = await juegoPorInvitacion(db, (await params).token)
   if (!inv) return { title: 'Amigo invisible', robots: { index: false } }
+  const title = `${primerNombre(inv.organizador.nombre)} te invita a un amigo invisible`
+  const description = `«${inv.nombre}» · ${inv.cuando}. Sumate: se sortea y cada uno ve solo a quién le regala.`
   return {
-    title: `${primerNombre(inv.organizador.nombre)} te invita a un amigo invisible`,
-    description: `«${inv.nombre}» · ${inv.cuando}. Sumate: se sortea y cada uno ve solo a quién le regala.`,
-    robots: { index: false },
+    title, description, robots: { index: false },
+    // con portada, la vista previa del link en WhatsApp lleva esa foto
+    ...(inv.foto && { openGraph: { title, description, siteName: 'GiftR', locale: 'es_AR', type: 'website', images: [{ url: inv.foto, alt: `«${inv.nombre}»` }] } }),
   }
 }
 
@@ -64,9 +66,13 @@ export default async function UnirmeAlJuego({ params }: { params: Promise<{ toke
   return (
     <main className="flex min-h-[85dvh] flex-col gap-5 pb-12 pt-2">
       <header className="flex min-h-14 items-center justify-center"><LogoSticker /></header>
-      <section className="flex flex-col items-center gap-2 rounded-gr-xl px-5 pb-6 pt-5 text-center text-white"
+      <section className="flex flex-col items-center gap-2 overflow-hidden rounded-gr-xl px-5 pb-6 pt-5 text-center text-white"
                style={{ background: `radial-gradient(circle at 30% 20%, ${paleta.marco}, ${paleta.fondo} 70%)` }}>
-        <IlustracionFecha fecha={inv.fechaEspecial} size={132} firma={false} />
+        {/* con portada, la foto arriba de todo, a lo ancho; si no, la ilustración de su fecha */}
+        {inv.foto
+          // eslint-disable-next-line @next/next/no-img-element -- foto subida, ya achicada
+          ? <img src={inv.foto} alt={`La portada de «${inv.nombre}»`} decoding="async" className="-mx-5 -mt-5 mb-2 aspect-[2/1] w-[calc(100%+2.5rem)] max-w-none object-cover" />
+          : <IlustracionFecha fecha={inv.fechaEspecial} size={132} firma={false} />}
         <p className="flex items-center gap-2 text-[15px] font-medium">
           <AvatarSticker nombre={inv.organizador.nombre} foto={inv.organizador.foto} size={28} />
           {org} te invita a un amigo invisible

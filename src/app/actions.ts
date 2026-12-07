@@ -1275,6 +1275,8 @@ function datosJuego(fd: FormData): DatosJuego {
     nombre: str(fd, 'nombre') ?? '', descripcion: str(fd, 'descripcion') ?? null, regla: str(fd, 'regla') ?? null,
     reglaPropia: str(fd, 'reglaPropia') ?? null, presupuesto: parsePesos(str(fd, 'presupuesto')),
     fecha: str(fd, 'fecha') ?? '', fechaEspecial: esFechaEspecial(f) ? f : null,
+    // la portada: el campo va siempre en el formulario (vacío, sin foto); si no vino, queda la que tenía
+    foto: fd.has('foto') ? str(fd, 'foto') ?? null : undefined,
   }
 }
 

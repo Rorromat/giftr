@@ -4,6 +4,7 @@ import { createTestDb } from './helpers'
 import type { Db } from '@/db/types'
 import { upsertUserFromGoogle } from '@/lib/users'
 import { hoyLocal } from '@/lib/events'
+import { guardarFotoDeseo } from '@/lib/fotos-deseo'
 import { amigoInvisibleParaViewer, crearAmigoInvisible, linkDelJuego, preguntar, responderJuego, responderPregunta, sortear, unirsePorLink, verAQuienLeRegalo } from '@/lib/amigo-invisible'
 
 // Las pantallas del amigo invisible por link: la invitación que abre cualquiera (con o sin cuenta), el juego del que
@@ -256,4 +257,41 @@ test('a quién le regalás llega tapado cada vez (borroso, con "Revelar"), y las
   expect(preguntas).toContain('Preguntale algo a quien le regalás, sin que sepa que sos vos')
   expect(preguntas).toContain('<b>Contestó:</b> M')
   expect(preguntas).not.toContain(nombre.split(' ')[0])
+})
+
+test('la foto de portada: el que organiza la agrega desde el juego (va a Editar) y queda arriba del juego, en Regalos y en la invitación', async () => {
+  const s = await setup()
+  await unirsePorLink(h.db, s.token, s.sofi.id)
+  h.session = { userId: s.euge.id }
+  // sin foto: al que organiza se le ofrece; el campo va en Editar, vacío
+  const sinFoto = await juego(s.id)
+  expect(sinFoto).toContain('Agregar una foto de portada')
+  expect(sinFoto).toContain(`href="/invisible/${s.id}/editar#portada"`)
+  const ed = await editar(s.id)
+  expect(ed).toContain('Foto de portada')
+  expect(ed).toContain('name="foto" value=""')
+
+  // con "Guardar cambios" queda puesta
+  const foto = (await guardarFotoDeseo(h.db, s.euge.id, Buffer.from('la oficina')))!
+  expect(await redirige(editarAmigoInvisibleAction(form({ id: s.id, nombre: 'Oficina', fecha: enDias(30), foto })))).toBe(`/invisible/${s.id}`)
+  const conFoto = await juego(s.id)
+  expect(conFoto).toContain(`src="${foto}"`)
+  expect(conFoto).toContain('La portada de «Oficina»')
+  expect(conFoto).toContain('Cambiar la foto de portada')
+  expect(conFoto).not.toContain('Agregar una foto de portada')
+  expect(await editar(s.id)).toContain(`name="foto" value="${foto}"`)
+  // el que juega la ve, pero no la cambia; también en Regalos
+  h.session = { userId: s.sofi.id }
+  const jugador = await juego(s.id)
+  expect(jugador).toContain(`src="${foto}"`)
+  expect(jugador).not.toContain('Cambiar la foto de portada')
+  expect(renderToStaticMarkup(await MisRegalos())).toContain(`src="${foto}"`)
+  // y la invitación del link, que abre cualquiera
+  h.session = null
+  expect(await unirme(s.token)).toContain(`src="${foto}"`)
+
+  // quitarla: el campo vacío
+  h.session = { userId: s.euge.id }
+  await redirige(editarAmigoInvisibleAction(form({ id: s.id, nombre: 'Oficina', fecha: enDias(30), foto: '' })))
+  expect(await juego(s.id)).not.toContain(foto)
 })

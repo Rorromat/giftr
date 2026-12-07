@@ -618,10 +618,12 @@ export async function borrarCuenta(db: Db, userId: string, enviar?: Enviar): Pro
     await t.delete(fotosPerfil).where(eq(fotosPerfil.userId, userId))
 
     // ---- las fotos de deseos que subió. Las que todavía usa un deseo de otro (uno de una lista en común que sigue, o
-    // uno que alguien se llevó a su lista con "Me lo robo") pasan a quien lo tiene; las demás se van.
+    // uno que alguien se llevó a su lista con "Me lo robo") pasan a quien lo tiene; la portada de un amigo invisible que
+    // sigue, al que lo organiza (si era él, a la cuenta eliminada); las demás se van.
     const enUso = await t.select({ id: fotosDeseo.id }).from(fotosDeseo).where(and(eq(fotosDeseo.userId, userId), or(
       exists(t.select({ uno: sql`1` }).from(items).where(sql`${idDeFotoDeseo(items.fotoUrl)} = ${fotosDeseo.id}::text`)),
       exists(t.select({ uno: sql`1` }).from(lists).where(sql`${idDeFotoDeseo(lists.fotoUrl)} = ${fotosDeseo.id}::text`)),
+      exists(t.select({ uno: sql`1` }).from(amigosInvisibles).where(sql`${idDeFotoDeseo(amigosInvisibles.fotoUrl)} = ${fotosDeseo.id}::text`)),
     )))
     for (const f of enUso) {
       const donde = t.select({ id: items.listId }).from(items).where(sql`${idDeFotoDeseo(items.fotoUrl)} = ${f.id}`)
@@ -629,7 +631,10 @@ export async function borrarCuenta(db: Db, userId: string, enviar?: Enviar): Pro
         ownerId: lists.ownerId, creadaPor: lists.creadaPor,
         miembro: sql<string | null>`(select m.user_id from ${listMembers} m where m.list_id = ${lists.id} and m.salio_at is null order by m.created_at limit 1)`,
       }).from(lists).where(or(inArray(lists.id, donde), sql`${idDeFotoDeseo(lists.fotoUrl)} = ${f.id}`)).limit(1)
-      await t.update(fotosDeseo).set({ userId: lista?.ownerId ?? lista?.miembro ?? lista?.creadaPor ?? await eliminada() }).where(eq(fotosDeseo.id, f.id))
+      const [juego] = lista ? [] : await t.select({ organizadorId: amigosInvisibles.organizadorId }).from(amigosInvisibles)
+        .where(sql`${idDeFotoDeseo(amigosInvisibles.fotoUrl)} = ${f.id}`).limit(1)
+      const de = lista?.ownerId ?? lista?.miembro ?? lista?.creadaPor ?? juego?.organizadorId
+      await t.update(fotosDeseo).set({ userId: de && de !== userId ? de : await eliminada() }).where(eq(fotosDeseo.id, f.id))
     }
     await t.delete(fotosDeseo).where(eq(fotosDeseo.userId, userId))
 

@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 import sharp from 'sharp'
 import { createTestDb, seedOwnerAndGiver } from './helpers'
 import type { Db } from '@/db/types'
-import { fotosDeseo, items, lists } from '@/db/schema'
+import { amigosInvisibles, fotosDeseo, items, lists } from '@/db/schema'
 import { createItem } from '@/lib/items'
 import { getListForViewer } from '@/lib/lists'
 import { esUrlFotoDeseo, FOTOS_POR_DIA, guardarFotoDeseo, leerFotoDeseo, procesarFotoDeseo, quedanFotos } from '@/lib/fotos-deseo'
@@ -65,16 +65,18 @@ test('cupo: hasta 40 fotos por día por persona; las de ayer no cuentan, y el de
   expect(await guardarFotoDeseo(db, giver.id, jpeg)).toMatch(/^\/foto\/deseo\//)
 })
 
-test('al subir se borran las fotos propias de más de un día que ningún deseo usa (de nadie, archivado o no)', async () => {
+test('al subir se borran las fotos propias de más de un día que ningún deseo ni portada usa (de nadie, archivado o no)', async () => {
   const db = await createTestDb()
   const { owner, giver, list } = await seedOwnerAndGiver(db)
   const jpeg = await procesarFotoDeseo(await imagen(20, 20).png().toBuffer())
   const ayer = new Date(Date.now() - 25 * 3600_000)
   const vieja = async (userId: string) => (await db.insert(fotosDeseo).values({ userId, datos: jpeg, createdAt: ayer }).returning())[0].id
-  const [huerfana, enMiDeseo, enUnArchivado, enDeseoAjeno, conLinkEntero, enMayusculas, conQuery, deOtro] = [
+  const [huerfana, enMiDeseo, enUnArchivado, enDeseoAjeno, conLinkEntero, enMayusculas, conQuery, deOtro, dePortada] = [
     await vieja(owner.id), await vieja(owner.id), await vieja(owner.id), await vieja(owner.id), await vieja(owner.id), await vieja(owner.id),
-    await vieja(owner.id), await vieja(giver.id),
+    await vieja(owner.id), await vieja(giver.id), await vieja(owner.id),
   ]
+  // la portada de un amigo invisible también la usa
+  await db.insert(amigosInvisibles).values({ organizadorId: owner.id, nombre: 'Oficina', fecha: '2030-12-24', fotoUrl: `/foto/deseo/${dePortada}` })
   const [reciente] = await db.insert(fotosDeseo).values({ userId: owner.id, datos: jpeg }).returning()
   const [listaDeRodri] = await db.insert(lists).values({ ownerId: giver.id, shareToken: 'tok-rodri' }).returning()
   await db.insert(items).values([
@@ -91,9 +93,9 @@ test('al subir se borran las fotos propias de más de un día que ningún deseo 
   const quedan = (await db.select({ id: fotosDeseo.id }).from(fotosDeseo)).map((f) => f.id)
   expect(quedan).not.toContain(huerfana)
   expect(quedan).toEqual(expect.arrayContaining([
-    enMiDeseo, enUnArchivado, enDeseoAjeno, conLinkEntero, enMayusculas, conQuery, deOtro, reciente.id, nueva.split('/').at(-1),
+    enMiDeseo, enUnArchivado, enDeseoAjeno, conLinkEntero, enMayusculas, conQuery, deOtro, dePortada, reciente.id, nueva.split('/').at(-1),
   ]))
-  expect(quedan).toHaveLength(9)
+  expect(quedan).toHaveLength(10)
 })
 
 test('el formulario no se manda mientras sube una foto o prueba un link, también el pegado con el botón Pegar', () => {

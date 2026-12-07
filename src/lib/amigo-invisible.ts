@@ -8,6 +8,7 @@ import { diasEntre, fechaLarga, hoyLocal } from '@/lib/events'
 import { esFechaEspecial, FECHAS_ESPECIALES, proximaEspecial, type FechaEspecial } from '@/lib/fechas-especiales'
 import { esToken, esUuid, fechaDeGrupoValida, newInviteToken } from '@/lib/groups'
 import { LARGO, recortar } from '@/lib/limites'
+import { esUrlFotoDeseo } from '@/lib/links'
 import { recienHecho } from '@/lib/repetido'
 import { guardarRegla, leerRegla, reglaDe, turnoEnElRobo } from '@/lib/reglas-invisible'
 
@@ -42,7 +43,12 @@ export type DatosJuego = {
   /** 'YYYY-MM-DD': cuándo se dan los regalos */
   fecha: string
   fechaEspecial?: FechaEspecial | null
+  /** la foto de portada: la URL de una subida (/foto/deseo/:id); null o vacío la saca, y sin el campo queda la que tenía */
+  foto?: string | null
 }
+
+/** La portada como se guarda: una foto subida, null para sacarla, o undefined si no vino (o vino otra cosa): no se toca. */
+const portada = (foto: string | null | undefined) => (foto === undefined ? undefined : !foto ? null : esUrlFotoDeseo(foto) ? foto.toLowerCase() : undefined)
 
 /**
  * Lo cargado, acotado; null si falta el nombre o la fecha no sirve (una que no existe o que ya pasó). Una regla que no es
@@ -60,6 +66,7 @@ function limpiar(d: DatosJuego) {
     presupuesto: !reglaDe(regla)?.sinPresupuesto && p && Number.isSafeInteger(p) && p > 0 && p <= PRESUPUESTO_MAXIMO ? p : null,
     fecha: d.fecha,
     fechaEspecial: d.fechaEspecial && esFechaEspecial(d.fechaEspecial) ? d.fechaEspecial : null,
+    fotoUrl: portada(d.foto),
   }
 }
 
@@ -150,7 +157,7 @@ export async function invitarAlJuego(db: Db, id: string, organizadorId: string, 
   return j && !yaPaso(j) ? sumarInvitados(db, j, organizadorId, ids, enviar) : 0
 }
 
-/** Cambiar el nombre, la temática, la regla, el presupuesto o la fecha (también después del sorteo). */
+/** Cambiar el nombre, la temática, la regla, el presupuesto, la fecha o la foto de portada (también después del sorteo). */
 export async function editarAmigoInvisible(db: Db, id: string, organizadorId: string, datos: DatosJuego): Promise<boolean> {
   const j = await delOrganizador(db, id, organizadorId)
   const d = limpiar(datos)
@@ -363,6 +370,8 @@ export type Invitacion = {
   regla: string | null
   presupuesto: number | null
   fechaEspecial: FechaEspecial | null
+  /** la foto de portada (/foto/deseo/:id), o null */
+  foto: string | null
   /** "Jueves 25 de diciembre" y cuántos días faltan (negativo si ya pasó) */
   cuando: string
   dias: number
@@ -395,7 +404,7 @@ export async function juegoPorInvitacion(db: Db, token: string, userId?: string 
   const fechaD = new Date(`${j.fecha}T00:00:00Z`)
   return {
     id: j.id, nombre: j.nombre, descripcion: j.descripcion, regla: leerRegla(j.regla) ? j.regla : null, presupuesto: j.presupuesto,
-    fechaEspecial: esFechaEspecial(j.fechaEspecial) ? j.fechaEspecial : null,
+    fechaEspecial: esFechaEspecial(j.fechaEspecial) ? j.fechaEspecial : null, foto: j.fotoUrl,
     cuando: fechaLarga(fechaD, hoy), dias: diasEntre(hoy, fechaD), organizador,
     juegan: filas.filter((f) => f.estado === 'juega').length, sorteado: !!j.sorteadoAt,
     estado: yaPaso(j) ? 'pasado' : j.altasCerradasAt ? 'cerrado' : ocupan(filas) >= MAX_JUGADORES ? 'lleno' : 'abierto',
@@ -564,6 +573,8 @@ export type VistaJuego = {
   /** 'YYYY-MM-DD' */
   fecha: string
   fechaEspecial: FechaEspecial | null
+  /** la foto de portada (/foto/deseo/:id), o null */
+  foto: string | null
   /** "Jueves 25 de diciembre" y cuántos días faltan (negativo si ya pasó) */
   cuando: string
   dias: number
@@ -652,7 +663,7 @@ export async function amigoInvisibleParaViewer(db: Db, id: string, userId: strin
   const deNombres = (fs: typeof todas) => fs.flatMap((f) => gente.get(f.userId) ?? [])
   return {
     id, nombre: j.nombre, descripcion: j.descripcion, regla: leerRegla(j.regla) ? j.regla : null, presupuesto: j.presupuesto, fecha: j.fecha,
-    fechaEspecial: esFechaEspecial(j.fechaEspecial) ? j.fechaEspecial : null,
+    fechaEspecial: esFechaEspecial(j.fechaEspecial) ? j.fechaEspecial : null, foto: j.fotoUrl,
     cuando: fechaLarga(fechaD, hoy), dias: diasEntre(hoy, fechaD),
     organizador: gente.get(j.organizadorId)!, soyOrganizador, miEstado: mia.estado, sorteado,
     gente: filas.flatMap((f) => {
@@ -755,6 +766,8 @@ export type MiJuego = {
   regla: string | null
   fecha: string
   fechaEspecial: FechaEspecial | null
+  /** la foto de portada (/foto/deseo/:id), o null */
+  foto: string | null
   presupuesto: number | null
   /** cuántos días faltan (negativo si ya pasó) */
   dias: number
@@ -819,7 +832,7 @@ export async function misAmigosInvisibles(db: Db, userId: string, hoy = hoyLocal
     const sinAQuien = !!j.sorteadoAt && mia.estado === 'juega' && !mia.regalaA
     return {
     id: j.id, nombre: j.nombre, regla: leerRegla(j.regla) ? j.regla : null, fecha: j.fecha,
-    fechaEspecial: esFechaEspecial(j.fechaEspecial) ? j.fechaEspecial : null, presupuesto: j.presupuesto,
+    fechaEspecial: esFechaEspecial(j.fechaEspecial) ? j.fechaEspecial : null, foto: j.fotoUrl, presupuesto: j.presupuesto,
     dias: diasEntre(hoy, new Date(`${j.fecha}T00:00:00Z`)), miEstado: mia.estado as 'invitado' | 'juega', sorteado: !!j.sorteadoAt && !sinAQuien,
     faltaSortearDeNuevo: sinAQuien || (!!j.sorteadoAt && j.organizadorId === userId && falta.has(j.id)),
     vi: !!mia.vioAt, revelado: !!mia.reveladoAt, organizador: org, soyOrganizador: j.organizadorId === userId,

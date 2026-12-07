@@ -342,6 +342,8 @@ test('borrar con amigos invisibles: sin sortear se cancela con aviso; ya sortead
   }
   const sinSortear = await juego(z.id, 'Navidad', [ana.id, bruno.id])
   const sorteado = await juego(z.id, 'Reyes', [ana.id, bruno.id])
+  const portada = (await guardarFotoDeseo(db, z.id, Buffer.from('los reyes')))!
+  await db.update(amigosInvisibles).set({ fotoUrl: portada }).where(eq(amigosInvisibles.id, sorteado))
   // con el envío de mentira: el de verdad saldría a la red y borraría las suscripciones que no existen
   expect(await sortear(db, sorteado, z.id, enviar)).toEqual({ ok: true })
   const deAna = await juego(ana.id, 'Oficina', otros.slice(1).map((u) => u.id).concat(z.id))
@@ -363,7 +365,9 @@ test('borrar con amigos invisibles: sin sortear se cancela con aviso; ya sortead
   const despues = await db.select().from(amigoInvisibleGente).where(eq(amigoInvisibleGente.amigoInvisibleId, sorteado))
   const sinEl = (id: string | null) => (id === z.id ? fantasma.id : id)
   expect(despues.map((f) => [f.userId, f.regalaA]).sort()).toEqual(antes.map((f) => [sinEl(f.userId), sinEl(f.regalaA)]).sort())
-  expect((await db.select().from(amigosInvisibles).where(eq(amigosInvisibles.id, sorteado)))[0]).toMatchObject({ organizadorId: fantasma.id, inviteToken: null })
+  expect((await db.select().from(amigosInvisibles).where(eq(amigosInvisibles.id, sorteado)))[0]).toMatchObject({ organizadorId: fantasma.id, inviteToken: null, fotoUrl: portada })
+  // su portada sigue (a nombre de la cuenta eliminada: no se borra en la próxima limpieza)
+  expect((await db.select().from(fotosDeseo)).map((f) => [`/foto/deseo/${f.id}`, f.userId])).toEqual([[portada, fantasma.id]])
   expect((await misAmigosInvisibles(db, bruno.id)).map((j) => j.nombre).sort()).toEqual(['Oficina', 'Reyes'])
   // de "Oficina" se bajó como cualquiera: al que le regalaba le toca otra persona (o espera el nuevo sorteo), y él ya no está
   const oficina = await db.select().from(amigoInvisibleGente).where(eq(amigoInvisibleGente.amigoInvisibleId, deAna))

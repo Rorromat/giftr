@@ -1,6 +1,6 @@
 import { and, count, eq, gt, isNotNull, lt, notExists, sql } from 'drizzle-orm'
 import sharp from 'sharp'
-import { fotosDeseo, idDeFotoDeseo, items, lists, users } from '@/db/schema'
+import { amigosInvisibles, fotosDeseo, idDeFotoDeseo, items, lists, users } from '@/db/schema'
 import type { Db } from '@/db/types'
 import { bajarFotoConUrl, pedirFoto, type Pedir } from '@/lib/bajar-foto'
 import { esUuid } from '@/lib/groups'
@@ -42,10 +42,10 @@ export async function quedanFotos(db: Db, userId: string): Promise<boolean> {
 
 /**
  * Guarda la foto y devuelve la URL para el deseo; null si ya subió FOTOS_POR_DIA hoy. De paso borra sus fotos de más de
- * un día que ningún deseo ni grupo usa (las que cambió, quitó o subió y no guardó): el día de margen es para un formulario
- * que sigue abierto. Se mira cualquier deseo, de cualquier lista y archivado o no, y la foto de cualquier grupo: el link de
- * una foto subida se puede usar en otro deseo, también de otra persona, y como venga escrito (con el id en mayúsculas, o
- * con "?…" después).
+ * un día que ningún deseo, grupo ni amigo invisible usa (las que cambió, quitó o subió y no guardó): el día de margen es
+ * para un formulario que sigue abierto. Se mira cualquier deseo, de cualquier lista y archivado o no, la foto de cualquier
+ * grupo y la portada de cualquier amigo invisible: el link de una foto subida se puede usar en otro deseo, también de
+ * otra persona, y como venga escrito (con el id en mayúsculas, o con "?…" después).
  */
 export async function guardarFotoDeseo(db: Db, userId: string, jpeg: Buffer): Promise<string | null> {
   return db.transaction(async (tx) => {
@@ -58,8 +58,10 @@ export async function guardarFotoDeseo(db: Db, userId: string, jpeg: Buffer): Pr
     const enDeseo = t.select({ id: items.id }).from(items).where(sql`${idDeFotoDeseo(items.fotoUrl)} = ${fotosDeseo.id}::text`)
     const enGrupo = t.select({ id: lists.id }).from(lists)
       .where(and(isNotNull(lists.fotoUrl), sql`${idDeFotoDeseo(lists.fotoUrl)} = ${fotosDeseo.id}::text`))
-    await t.delete(fotosDeseo)
-      .where(and(eq(fotosDeseo.userId, userId), lt(fotosDeseo.createdAt, haceUnDia), notExists(enDeseo), notExists(enGrupo)))
+    const enJuego = t.select({ id: amigosInvisibles.id }).from(amigosInvisibles)
+      .where(and(isNotNull(amigosInvisibles.fotoUrl), sql`${idDeFotoDeseo(amigosInvisibles.fotoUrl)} = ${fotosDeseo.id}::text`))
+    await t.delete(fotosDeseo).where(and(eq(fotosDeseo.userId, userId), lt(fotosDeseo.createdAt, haceUnDia),
+      notExists(enDeseo), notExists(enGrupo), notExists(enJuego)))
     const [f] = await t.insert(fotosDeseo).values({ userId, datos: jpeg }).returning({ id: fotosDeseo.id })
     return `/foto/deseo/${f.id}`
   })

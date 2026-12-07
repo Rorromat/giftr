@@ -16,6 +16,7 @@ import { IconoFecha } from '@/components/IconoFecha'
 import { IlustracionFecha } from '@/components/IlustracionFecha'
 import { paletaDe } from '@/lib/colores-fechas'
 import { FormParaVer, Tapado } from '@/components/Tapado'
+import { PortadaDelJuego } from '@/components/PortadaDelJuego'
 import { AvatarSticker, Faltan, Icon } from '@/components/ui'
 import type { Persona } from '@/lib/amigos'
 import { estadoDeJuegos, MAX_JUGADORES, MIN_JUGADORES, type MiJuego, type VistaJuego } from '@/lib/amigo-invisible'
@@ -37,8 +38,13 @@ const primerNombre = (n: string) => n.split(' ')[0]
 const enDias = (dias: number) => (dias === 0 ? 'es hoy' : dias === 1 ? 'mañana' : `en ${dias} días`)
 const diaDe = (fecha: string) => new Date(`${fecha}T00:00:00Z`)
 
-/** El cuadradito de un juego: el ícono de su fecha sobre su color, o el regalo con antifaz sobre negro si es aparte. */
-function TileJuego({ f }: { f: FechaEspecial | null }) {
+/**
+ * El cuadradito de un juego: su foto de portada si tiene; si no, el ícono de su fecha sobre su color, o el regalo con
+ * antifaz sobre negro si es aparte.
+ */
+function TileJuego({ f, foto }: { f: FechaEspecial | null; foto?: string | null }) {
+  // eslint-disable-next-line @next/next/no-img-element -- foto subida, ya achicada
+  if (foto) return <img src={foto} alt="" decoding="async" className="size-[52px] flex-none rounded-gr-md bg-gr-soft object-cover" />
   const p = paletaDe(f)
   return (
     <span aria-hidden className="flex size-[52px] flex-none items-center justify-center rounded-gr-md text-white" style={{ background: p.fondo }}>
@@ -56,16 +62,20 @@ export function CardEspecial({ t, hoy, className = 'w-[252px] flex-none snap-sta
   const juegos = t.tipo === 'fecha' ? t.juegos : [t.juego]
   const estado = estadoDeJuegos(juegos)
   const p = paletaDe(fecha?.id ?? null)
+  // un amigo invisible aparte con portada: su foto en lugar de la ilustración
+  const portada = fecha ? null : juegos[0].foto
   return (
     <li className={className}>
       <Link href={fecha ? `/fechas/${fecha.id}` : `/invisible/${juegos[0].id}`} style={{ background: p.fondo }}
             className="relative flex h-full flex-col overflow-hidden rounded-gr-lg text-white shadow-card">
         <div className="relative flex h-[170px] items-center justify-center" style={{ background: `radial-gradient(circle at 30% 30%, ${p.marco}, ${p.fondo} 70%)` }}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- foto subida, ya achicada */}
+          {portada && <img src={portada} alt="" decoding="async" className="absolute inset-0 size-full object-cover" />}
           <span style={fecha ? { color: p.fondo } : undefined}
                 className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-bold tracking-wide ${fecha ? 'bg-white' : 'bg-gr-acento text-gr-on-acento'}`}>
             {fecha ? 'FECHA ESPECIAL' : 'AMIGO INVISIBLE'}
           </span>
-          <IlustracionFecha fecha={fecha?.id ?? null} size={150} firma={false} className="mt-4" />
+          {!portada && <IlustracionFecha fecha={fecha?.id ?? null} size={150} firma={false} className="mt-4" />}
           <Faltan dias={t.dias} className="absolute right-2.5 top-2.5" />
         </div>
         <div className="flex flex-1 flex-col gap-1 p-3.5">
@@ -95,7 +105,7 @@ export function JuegosEnInicio({ invitaciones, pasados }: { invitaciones: MiJueg
       {invitaciones.map((j) => (
         <article key={j.id} className="gr-card flex flex-col gap-3 p-3.5">
           <Link href={`/invisible/${j.id}`} className="flex items-center gap-3">
-            <TileJuego f={j.fechaEspecial} />
+            <TileJuego f={j.fechaEspecial} foto={j.foto} />
             <span className="min-w-0 flex-1">
               <span className="block text-[13px] leading-snug text-gr-muted">
                 <span className="font-semibold text-gr-ink">{primerNombre(j.organizador)}</span> te invita a un amigo invisible
@@ -169,7 +179,7 @@ export function FilaJuego({ j, tambien = [] }: { j: MiJuego; tambien?: string[] 
   return (
     <article className="gr-card flex flex-col gap-3 p-3">
       <Link href={href} className="flex items-center gap-3">
-        <TileJuego f={j.fechaEspecial} />
+        <TileJuego f={j.fechaEspecial} foto={j.foto} />
         <span className="min-w-0 flex-1">
           <span className="block text-base leading-snug font-semibold [overflow-wrap:anywhere]">{j.nombre}</span>
           <span className="block text-[13px] leading-snug text-gr-muted">{datos}</span>
@@ -273,7 +283,7 @@ export function FormJuego({ fechaEspecial, propuestas, amigos, hoy, error, inici
   amigos: Persona[]
   hoy: string
   error: boolean
-  inicial: { nombre: string; descripcion: string; presupuesto: string; fecha: string; regla: string | null }
+  inicial: { nombre: string; descripcion: string; presupuesto: string; fecha: string; regla: string | null; foto: string | null }
   editar?: { id: string; gente?: { v: VistaJuego; paraInvitar: Persona[]; link: string | null }; sorteado?: boolean }
 }) {
   return (
@@ -300,6 +310,7 @@ export function FormJuego({ fechaEspecial, propuestas, amigos, hoy, error, inici
         <textarea name="descripcion" rows={3} maxLength={LARGO.temaInvisible} defaultValue={inicial.descripcion}
                   placeholder="Algo hecho a mano, un libro, todo de la Selección… Lo que acuerden." className="gr-input" />
       </label>
+      <PortadaDelJuego inicial={inicial.foto} />
       <ElegirRegla inicial={inicial.regla} />
       <div className="grid grid-cols-2 gap-3">
         <label className="flex min-w-0 flex-col gap-1.5">
@@ -453,9 +464,21 @@ export function DatosDelJuego({ v }: { v: VistaJuego }) {
   const regla = leerRegla(v.regla)
   return (
     <div className="flex flex-col gap-3">
+      {v.foto && (
+        <div className="relative overflow-hidden rounded-gr-lg bg-gr-soft shadow-card">
+          {/* eslint-disable-next-line @next/next/no-img-element -- foto subida, ya achicada */}
+          <img src={v.foto} alt={`La portada de «${v.nombre}»`} decoding="async" className="aspect-[2/1] w-full object-cover" />
+          {v.soyOrganizador && (
+            <Link href={`/invisible/${v.id}/editar#portada`} aria-label="Cambiar la foto de portada"
+                  className="absolute right-2.5 bottom-2.5 flex size-10 items-center justify-center rounded-full border border-gr-line bg-gr-surface text-gr-ink shadow-card">
+              <Icon name="camera" size={18} />
+            </Link>
+          )}
+        </div>
+      )}
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-3">
-          <TileJuego f={v.fechaEspecial} />
+          {!v.foto && <TileJuego f={v.fechaEspecial} />}
           <h2 className="gr-title min-w-0 flex-1 [overflow-wrap:anywhere]">{v.nombre}</h2>
           {/* todo se cambia desde ahí: los datos, la regla y, antes del sorteo, quiénes juegan */}
           {v.soyOrganizador && (
@@ -468,6 +491,12 @@ export function DatosDelJuego({ v }: { v: VistaJuego }) {
           {v.cuando}{v.dias >= 0 && ` (${enDias(v.dias)})`}
           {v.presupuesto ? ` · hasta ${pesos(v.presupuesto)}` : ''} · organiza {v.soyOrganizador ? 'vos' : primerNombre(v.organizador.nombre)}
         </p>
+        {/* para que el que organiza sepa que puede ponerle una (se pone en Editar, con lo demás) */}
+        {v.soyOrganizador && !v.foto && (
+          <Link href={`/invisible/${v.id}/editar#portada`} className="gr-toque flex items-center gap-1.5 self-start text-sm font-semibold text-gr-acento-texto">
+            <Icon name="camera" size={16} />Agregar una foto de portada
+          </Link>
+        )}
       </div>
       {v.descripcion && (
         <p className="rounded-gr-md bg-gr-soft px-4 py-3 text-[15px] leading-snug whitespace-pre-line [overflow-wrap:anywhere]">

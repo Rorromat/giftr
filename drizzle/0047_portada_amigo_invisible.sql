@@ -1,0 +1,2 @@
+ALTER TABLE "amigos_invisibles" ADD COLUMN "foto_url" text;--> statement-breakpoint
+CREATE INDEX "amigos_invisibles_foto_deseo_idx" ON "amigos_invisibles" USING btree (lower(substring("foto_url" from '/foto/deseo/([0-9A-Fa-f-]{36})'))) WHERE "amigos_invisibles"."foto_url" is not null;

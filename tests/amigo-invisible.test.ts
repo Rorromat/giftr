@@ -15,6 +15,7 @@ import {
 import { guardarRegla, leerRegla, loQueTeToca, reglaDe, turnoEnElRobo } from '@/lib/reglas-invisible'
 import { diaEn, especialesQueVienen, proximaEspecial } from '@/lib/fechas-especiales'
 import { hoyLocal } from '@/lib/events'
+import { guardarFotoDeseo } from '@/lib/fotos-deseo'
 
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 // desde hoy en Argentina, como cuenta la app (ver hoyLocal): con la fecha UTC, de 21 a 24 daba un día de más
@@ -36,7 +37,7 @@ test('las fechas especiales de Argentina: fijas y los terceros domingos', () => 
 
 test('Próximos: todas las fechas especiales en orden (falte lo que falte), con sus amigos invisibles, y los sueltos', () => {
   const juego = (id: string, dias: number, fechaEspecial: 'navidad' | 'amigo' | null) => ({
-    id, nombre: id, regla: null, fecha: '', fechaEspecial, presupuesto: null, dias, miEstado: 'juega' as const, sorteado: false, vi: false, revelado: false,
+    id, nombre: id, regla: null, fecha: '', fechaEspecial, foto: null, presupuesto: null, dias, miEstado: 'juega' as const, sorteado: false, vi: false, revelado: false,
     organizador: 'Euge', soyOrganizador: false, invitados: 3, contestaron: 3, meToca: null, yaLoTengo: false, preguntasSinContestar: 0,
     faltaSortearDeNuevo: false,
   })
@@ -179,6 +180,35 @@ test('Editar, antes del sorteo: sacar, dejar volver e invitar a sus amigos, todo
   expect(await cambiarGenteDelJuego(s.db, s.id, s.euge.id, { sacar: [s.sofi.id], volver: [caro.id], invitar: [] })).toBe(false)
   expect(await gente()).toContainEqual(['Sofi', 'juega'])
   expect(await sacados()).toEqual(['Caro'])
+})
+
+test('la foto de portada: se pone al armarlo o en Editar, se cambia y se saca; solo fotos subidas, y la ven todos', async () => {
+  const s = await setup()
+  const [una, otra] = [(await guardarFotoDeseo(s.db, s.euge.id, Buffer.from('la oficina')))!, (await guardarFotoDeseo(s.db, s.euge.id, Buffer.from('la familia')))!]
+  const datos = { nombre: 'Navidad con los chicos', fecha: enDias(30) }
+  const foto = async () => (await amigoInvisibleParaViewer(s.db, s.id, s.sofi.id))!.foto
+  expect(await foto()).toBeNull()
+  // sin el campo (otra pantalla que edita), la que tenía queda
+  expect(await editarAmigoInvisible(s.db, s.id, s.euge.id, { ...datos, foto: una })).toBe(true)
+  expect(await foto()).toBe(una)
+  expect(await editarAmigoInvisible(s.db, s.id, s.euge.id, datos)).toBe(true)
+  expect(await foto()).toBe(una)
+  // cambiarla (como venga escrita, queda en minúsculas), y un link cualquiera no se guarda: queda la que estaba
+  expect(await editarAmigoInvisible(s.db, s.id, s.euge.id, { ...datos, foto: otra.toUpperCase().replace('/FOTO/DESEO/', '/foto/deseo/') })).toBe(true)
+  expect(await foto()).toBe(otra)
+  expect(await editarAmigoInvisible(s.db, s.id, s.euge.id, { ...datos, foto: 'https://otro.sitio/foto.jpg' })).toBe(true)
+  expect(await foto()).toBe(otra)
+  // la ven en Regalos e Inicio los que juegan
+  expect((await misAmigosInvisibles(s.db, s.sofi.id)).map((j) => j.foto)).toEqual([otra])
+  // solo el que organiza la cambia
+  expect(await editarAmigoInvisible(s.db, s.id, s.sofi.id, { ...datos, foto: una })).toBe(false)
+  expect(await foto()).toBe(otra)
+  // vacía, se saca
+  expect(await editarAmigoInvisible(s.db, s.id, s.euge.id, { ...datos, foto: '' })).toBe(true)
+  expect(await foto()).toBeNull()
+  // también al armarlo
+  const r = await crearAmigoInvisible(s.db, s.euge.id, { nombre: 'Oficina', fecha: enDias(20), foto: una }, [])
+  expect(r.ok && (await amigoInvisibleParaViewer(s.db, r.id, s.euge.id))!.foto).toBe(una)
 })
 
 test('EL TEST DE ORO del amigo invisible: a quién le regala cada uno lo sabe solo él', async () => {

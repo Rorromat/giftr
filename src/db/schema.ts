@@ -483,6 +483,8 @@ export const amigosInvisibles = pgTable('amigos_invisibles', {
   fecha: date('fecha').notNull(),
   // de qué fecha especial es (navidad, amigo, padre, madre, ninos); vacío: de ninguna
   fechaEspecial: text('fecha_especial'),
+  // la foto de portada que le puso el que organiza: una subida (/foto/deseo/:id, ver fotos-deseo.ts); vacío: sin foto
+  fotoUrl: text('foto_url'),
   // el último sorteo (se puede volver a sortear si después alguien se bajó o se sumó)
   sorteadoAt: timestamp('sorteado_at', { withTimezone: true }),
   // el link para sumarse (/invisible/unirme/…): lo manda el que organiza por WhatsApp y entra cualquiera con cuenta, sin
@@ -491,7 +493,11 @@ export const amigosInvisibles = pgTable('amigos_invisibles', {
   // el que organiza cerró las altas: el link no suma a nadie más (hasta que las abra de nuevo)
   altasCerradasAt: timestamp('altas_cerradas_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index('amigos_invisibles_organizador_id_idx').on(t.organizadorId)])
+}, (t) => [
+  index('amigos_invisibles_organizador_id_idx').on(t.organizadorId),
+  // para la limpieza de fotos subidas (ver guardarFotoDeseo): la portada de un juego sigue en uso
+  index('amigos_invisibles_foto_deseo_idx').on(idDeFotoDeseo(t.fotoUrl)).where(sql`${t.fotoUrl} is not null`),
+])
 
 // Los que juegan (o los invitados que todavía no contestaron). regalaA: a quién le regala, desde el sorteo; solo lo ve él.
 // sacado: lo sacó el que organiza; no ve el juego ni vuelve a entrar con el link.

@@ -34,7 +34,7 @@ export default async function EditarAmigoInvisible({ params, searchParams }: {
       <PageHeader title="Editar amigo invisible" back={`/invisible/${v.id}`} backLabel="Volver" />
       <FormJuego fechaEspecial={v.fechaEspecial} propuestas={propuestasDeFechas()} amigos={[]} hoy={hoyLocal().toISOString().slice(0, 10)} error={q.error === '1'}
                  editar={{ id: v.id, gente: gente ? { v, paraInvitar, link } : undefined, sorteado: v.sorteado && v.dias >= 0 }}
-                 inicial={{ nombre: v.nombre, descripcion: v.descripcion ?? '', presupuesto: v.presupuesto ? pesos(v.presupuesto) : '', fecha: v.fecha, regla: v.regla }} />
+                 inicial={{ nombre: v.nombre, descripcion: v.descripcion ?? '', presupuesto: v.presupuesto ? pesos(v.presupuesto) : '', fecha: v.fecha, regla: v.regla, foto: v.foto }} />
       <BorrarJuego id={v.id} />
     </main>
   )
