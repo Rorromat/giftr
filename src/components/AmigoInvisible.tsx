@@ -738,42 +738,58 @@ export function Organizar({ v, sorteo, excluirError }: { v: VistaJuego; sorteo?:
       <div id="no-se-tocan" className="flex scroll-mt-6 flex-col gap-2.5 rounded-gr-lg border-2 border-dashed border-gr-line-strong p-3.5">
         <p className="text-[15px] font-semibold">Que no se toquen</p>
         <p className="-mt-1.5 text-[13px] leading-snug text-gr-muted">
-          Parejas, hermanos o los que ya se regalan igual: no les toca regalarse entre ellos.{v.sorteado && ' Vale para el sorteo que viene.'}
+          Parejas, hermanos o los que ya se regalan igual: no les toca regalarse entre ellos. También puede ser para un solo
+          lado: que a uno no le toque el otro, pero al otro sí.{v.sorteado && ' Vale para el sorteo que viene.'}
         </p>
         {excluirError && <p role="alert" className="text-[13px] font-semibold">Elegí a dos que estén en el juego.</p>}
         {v.excluidos.length > 0 && (
           <ul className="flex flex-col gap-1.5">
-            {v.excluidos.map(([a, b]) => (
-              <li key={`${a.id}-${b.id}`} className="flex min-h-11 items-center gap-2 rounded-gr-md bg-gr-soft px-3">
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold">{primerNombre(a.nombre)} ↔ {primerNombre(b.nombre)}</span>
-                <form action={cambiarExcluidosAction}>
-                  <input type="hidden" name="id" value={v.id} />
-                  <input type="hidden" name="a" value={a.id} />
-                  <input type="hidden" name="b" value={b.id} />
-                  <input type="hidden" name="excluir" value="0" />
-                  <BotonEnviar aria-label={`Que ${primerNombre(a.nombre)} y ${primerNombre(b.nombre)} sí se puedan tocar`}
-                               className="flex size-9 items-center justify-center rounded-full">
-                    <Icon name="close" size={16} />
-                  </BotonEnviar>
-                </form>
-              </li>
-            ))}
+            {v.excluidos.map(({ de, para, ambos }) => {
+              const [d, p] = [primerNombre(de.nombre), primerNombre(para.nombre)]
+              return (
+                <li key={`${de.id}-${para.id}`} className="flex min-h-11 items-center gap-2 rounded-gr-md bg-gr-soft py-1.5 pr-1 pl-3">
+                  <span className="min-w-0 flex-1 text-sm leading-snug [overflow-wrap:anywhere]">
+                    {ambos ? (
+                      <><span className="font-semibold">{d} y {p}</span> no se tocan</>
+                    ) : (
+                      <><span className="font-semibold">{d}</span> no le regala a <span className="font-semibold">{p}</span>{' '}
+                        <span className="text-gr-muted">({p} a {d}, sí)</span></>
+                    )}
+                  </span>
+                  <form action={cambiarExcluidosAction}>
+                    <input type="hidden" name="id" value={v.id} />
+                    <input type="hidden" name="a" value={de.id} />
+                    <input type="hidden" name="b" value={para.id} />
+                    <input type="hidden" name="excluir" value="0" />
+                    <BotonEnviar aria-label={ambos ? `Que ${d} y ${p} sí se puedan tocar` : `Que ${d} sí le pueda regalar a ${p}`}
+                                 className="flex size-9 items-center justify-center rounded-full">
+                      <Icon name="close" size={16} />
+                    </BotonEnviar>
+                  </form>
+                </li>
+              )
+            })}
           </ul>
         )}
         {v.gente.length >= 2 && (
-          <form action={cambiarExcluidosAction} className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+          <form action={cambiarExcluidosAction} className="flex flex-col gap-2">
             <input type="hidden" name="id" value={v.id} />
             <input type="hidden" name="excluir" value="1" />
-            <select name="a" required aria-label="Uno" className="gr-input min-w-0" defaultValue="">
+            {/* se lee como una frase: [Juan] no le regala a [Ana], y al revés tampoco (o sí) */}
+            <select name="a" required aria-label="Quién" className="gr-input" defaultValue="">
               <option value="" disabled>Uno</option>
               {v.gente.map((g) => <option key={g.persona.id} value={g.persona.id}>{g.persona.nombre}</option>)}
             </select>
-            <span aria-hidden className="font-semibold">↔</span>
-            <select name="b" required aria-label="Otro" className="gr-input min-w-0" defaultValue="">
+            <span aria-hidden className="-my-0.5 text-center text-[13px] font-semibold text-gr-muted">no le regala a</span>
+            <select name="b" required aria-label="No le regala a" className="gr-input" defaultValue="">
               <option value="" disabled>Otro</option>
               {v.gente.map((g) => <option key={g.persona.id} value={g.persona.id}>{g.persona.nombre}</option>)}
             </select>
-            <BotonEnviar className="gr-btn gr-btn--sm col-span-3 w-full">Que no se toquen</BotonEnviar>
+            <div className="gr-segmented" role="radiogroup" aria-label="¿Y al revés?">
+              <label><input type="radio" name="alReves" value="no" defaultChecked className="sr-only" />Y al revés tampoco</label>
+              <label><input type="radio" name="alReves" value="si" className="sr-only" />Al revés, sí</label>
+            </div>
+            <BotonEnviar className="gr-btn gr-btn--sm w-full">Agregar</BotonEnviar>
           </form>
         )}
       </div>

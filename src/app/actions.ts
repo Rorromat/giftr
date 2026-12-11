@@ -1392,11 +1392,15 @@ export async function dejarVolverAlJuegoAction(formData: FormData) {
   revalidatePath(rutaJuego(id))
 }
 
-/** "Que no se toquen" (excluir=1) o volver a dejar que se toquen. */
+/**
+ * "Que no se toquen" (excluir=1) o volver a dejar que se toquen. Con alReves=si, para un solo lado: a "a" no le toca
+ * "b", pero al revés sí (sin el campo, como en un formulario de antes, es para los dos lados).
+ */
 export async function cambiarExcluidosAction(formData: FormData) {
   const userId = await usuarioRegalador()
   const id = str(formData, 'id') ?? ''
-  const ok = await cambiarExcluidos(db, id, userId, str(formData, 'a') ?? '', str(formData, 'b') ?? '', str(formData, 'excluir') === '1')
+  const ok = await cambiarExcluidos(db, id, userId, str(formData, 'a') ?? '', str(formData, 'b') ?? '', str(formData, 'excluir') === '1',
+    str(formData, 'alReves') === 'si')
   revalidatePath(rutaJuego(id))
   if (!ok) redirect(`${rutaJuego(id)}?excluir=error#no-se-tocan`)
 }

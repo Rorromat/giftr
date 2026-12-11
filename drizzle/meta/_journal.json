@@ -337,6 +337,13 @@
       "when": 1796652830163,
       "tag": "0047_portada_amigo_invisible",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797011993882,
+      "tag": "0048_sentido_excluidos",
+      "breakpoints": true
     }
   ]
 }

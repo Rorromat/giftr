@@ -25,7 +25,7 @@ import Unirme from '@/app/invisible/unirme/[token]/page'
 import Juego from '@/app/(menu)/invisible/[id]/page'
 import Editar from '@/app/(menu)/invisible/[id]/editar/page'
 import MisRegalos from '@/app/(menu)/(regalos)/regalos/page'
-import { editarAmigoInvisibleAction, unirseAlJuegoAction } from '@/app/actions'
+import { cambiarExcluidosAction, editarAmigoInvisibleAction, unirseAlJuegoAction } from '@/app/actions'
 
 const enDias = (n: number) => new Date(hoyLocal().getTime() + n * 86400_000).toISOString().slice(0, 10)
 const usuario = (nombre: string) => upsertUserFromGoogle(h.db, { googleId: `g-${nombre}`, email: `${nombre.toLowerCase()}@test.com`, nombre })
@@ -294,4 +294,27 @@ test('la foto de portada: el que organiza la agrega desde el juego (va a Editar)
   h.session = { userId: s.euge.id }
   await redirige(editarAmigoInvisibleAction(form({ id: s.id, nombre: 'Oficina', fecha: enDias(30), foto: '' })))
   expect(await juego(s.id)).not.toContain(foto)
+})
+
+test('que no se toquen, también para un solo lado: el que organiza lo arma como una frase y lo ve en la lista', async () => {
+  const s = await setup()
+  await unirsePorLink(h.db, s.token, s.sofi.id)
+  await unirsePorLink(h.db, s.token, s.rodri.id)
+  h.session = { userId: s.euge.id }
+  const antes = await juego(s.id)
+  expect(antes).toContain('no le regala a')
+  expect(antes).toContain('Y al revés tampoco')
+  expect(antes).toContain('Al revés, sí')
+  expect(antes).toMatch(/name="alReves" checked="" value="no"/)
+  await cambiarExcluidosAction(form({ id: s.id, a: s.sofi.id, b: s.rodri.id, excluir: '1', alReves: 'si' }))
+  // un formulario de antes (sin "al revés", abierto desde antes de actualizar la app) es para los dos lados
+  await cambiarExcluidosAction(form({ id: s.id, a: s.euge.id, b: s.sofi.id, excluir: '1' }))
+  const html = await juego(s.id)
+  expect(html).toContain('<span class="font-semibold">Sofi</span> no le regala a <span class="font-semibold">Rodri</span>')
+  expect(html).toContain('(Rodri a Sofi, sí)')
+  expect(html).toMatch(/(Euge y Sofi|Sofi y Euge)<\/span> no se tocan/)
+  expect(html).toContain('aria-label="Que Sofi sí le pueda regalar a Rodri"')
+  // la cruz lo saca
+  await cambiarExcluidosAction(form({ id: s.id, a: s.sofi.id, b: s.rodri.id, excluir: '0' }))
+  expect(await juego(s.id)).not.toContain('no le regala a <span')
 })

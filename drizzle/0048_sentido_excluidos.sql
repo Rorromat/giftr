@@ -1,0 +1,2 @@
+ALTER TABLE "amigo_invisible_excluidos" ADD COLUMN "solo_de" uuid;--> statement-breakpoint
+ALTER TABLE "amigo_invisible_excluidos" ADD CONSTRAINT "amigo_invisible_excluidos_solo_de_check" CHECK ("amigo_invisible_excluidos"."solo_de" is null or "amigo_invisible_excluidos"."solo_de" = "amigo_invisible_excluidos"."a" or "amigo_invisible_excluidos"."solo_de" = "amigo_invisible_excluidos"."b");

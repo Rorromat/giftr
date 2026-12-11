@@ -1,5 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm'
-import { pgTable, uuid, text, integer, smallint, boolean, timestamp, date, jsonb, primaryKey, index, uniqueIndex, customType, type AnyPgColumn } from 'drizzle-orm/pg-core'
+import { pgTable, uuid, text, integer, smallint, boolean, timestamp, date, jsonb, primaryKey, index, uniqueIndex, check, customType, type AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { Gustos } from '@/lib/gustos'
 import type { Ocasion } from '@/lib/ocasiones'
 
@@ -522,12 +522,18 @@ export const amigoInvisibleGente = pgTable('amigo_invisible_gente', {
   index('amigo_invisible_gente_user_id_idx').on(t.userId),
 ])
 
-// "Que no se toquen": dos que no pueden regalarse entre sí (parejas, hermanos). El par va ordenado (a < b).
+// "Que no se toquen": dos que no pueden regalarse entre sí (parejas, hermanos), o solo para un lado (a Juan no le toca
+// Ana, pero a Ana Juan sí). El par va ordenado (a < b): una fila por par.
 export const amigoInvisibleExcluidos = pgTable('amigo_invisible_excluidos', {
   amigoInvisibleId: uuid('amigo_invisible_id').notNull().references(() => amigosInvisibles.id, { onDelete: 'cascade' }),
   a: uuid('a').notNull().references(() => users.id),
   b: uuid('b').notNull().references(() => users.id),
-}, (t) => [primaryKey({ columns: [t.amigoInvisibleId, t.a, t.b] })])
+  // vacío: ninguno de los dos le regala al otro; uno de los dos (a o b): solo ese no le regala al otro (el otro a él sí)
+  soloDe: uuid('solo_de'),
+}, (t) => [
+  primaryKey({ columns: [t.amigoInvisibleId, t.a, t.b] }),
+  check('amigo_invisible_excluidos_solo_de_check', sql`${t.soloDe} is null or ${t.soloDe} = ${t.a} or ${t.soloDe} = ${t.b}`),
+])
 
 // Preguntas anónimas: el que regala (de) le pregunta algo al que le toca (para), que contesta sin saber quién es.
 export const amigoInvisiblePreguntas = pgTable('amigo_invisible_preguntas', {

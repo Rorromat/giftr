@@ -144,9 +144,13 @@ const filasDe = (db: Db, id: string) =>
   db.select().from(amigoInvisibleGente).where(eq(amigoInvisibleGente.amigoInvisibleId, id)).orderBy(asc(amigoInvisibleGente.createdAt))
 const laFila = (id: string, userId: string) => and(eq(amigoInvisibleGente.amigoInvisibleId, id), eq(amigoInvisibleGente.userId, userId))
 const par = (a: string, b: string) => (a < b ? [a, b] : [b, a]) as [string, string]
-const paresExcluidos = async (db: Db, id: string) =>
-  (await db.select({ a: amigoInvisibleExcluidos.a, b: amigoInvisibleExcluidos.b }).from(amigoInvisibleExcluidos)
-    .where(eq(amigoInvisibleExcluidos.amigoInvisibleId, id))).map((e) => [e.a, e.b] as [string, string])
+/** Una fila de "Que no se toquen" en quién no le regala a quién: de a a b y de b a a, o solo del que dice soloDe. */
+const sentidos = (e: { a: string; b: string; soloDe: string | null }): [string, string][] =>
+  e.soloDe === e.a ? [[e.a, e.b]] : e.soloDe === e.b ? [[e.b, e.a]] : [[e.a, e.b], [e.b, e.a]]
+/** Quién no le puede regalar a quién en este juego: [de, para]. */
+const noLeRegalan = async (db: Db, id: string) =>
+  (await db.select({ a: amigoInvisibleExcluidos.a, b: amigoInvisibleExcluidos.b, soloDe: amigoInvisibleExcluidos.soloDe })
+    .from(amigoInvisibleExcluidos).where(eq(amigoInvisibleExcluidos.amigoInvisibleId, id))).flatMap(sentidos)
 
 /**
  * Invitar a más amigos, eligiéndolos (también después del sorteo: el que acepta tarde entra cuando se sortee de nuevo).
@@ -266,9 +270,9 @@ async function salir(t: Db, j: Juego, filas: Fila[], mia: Fila, estado: 'no_jueg
     const leRegalaba = quedan.find((f) => f.regalaA === mia.userId)
     if (leRegalaba) {
       const para = mia.regalaA
-      const prohibido = new Set((await paresExcluidos(t, j.id)).map(([a, b]) => par(a, b).join('|')))
+      const prohibido = new Set((await noLeRegalan(t, j.id)).map(([de, a]) => `${de}|${a}`))
       const reparado = quedan.filter((f) => !f.esperaSorteo).length >= MIN_JUGADORES && !!para && para !== leRegalaba.userId
-        && !prohibido.has(par(leRegalaba.userId, para).join('|'))
+        && !prohibido.has(`${leRegalaba.userId}|${para}`)
       await t.update(amigoInvisibleGente).set({ regalaA: reparado ? para : null, yaLoTengoAt: null }).where(laFila(j.id, leRegalaba.userId))
       afectado = { id: leRegalaba.userId, reparado }
     }
@@ -462,18 +466,28 @@ export async function dejarVolverAlJuego(db: Db, id: string, organizadorId: stri
 }
 
 /**
- * "Que no se toquen" (o que sí, otra vez), entre dos que están en el juego. Antes del sorteo, o cuando hay que sortear
- * de nuevo (se sumó tarde la pareja de uno que ya jugaba): vale para el sorteo que viene.
+ * "Que no se toquen" (o que sí, otra vez), entre dos que están en el juego. Con soloX, para un solo lado: a x no le toca
+ * y, pero a y x sí (la mamá que no puede regalarle al nene, que a ella sí). Se suma a lo que ya había entre los dos: si
+ * entre las dos cosas queda para los dos lados, es que no se tocan. Sacarlo saca lo que haya entre los dos. Antes del
+ * sorteo, o cuando hay que sortear de nuevo (se sumó tarde la pareja de uno que ya jugaba): vale para el sorteo que viene.
  */
-export async function cambiarExcluidos(db: Db, id: string, organizadorId: string, x: string, y: string, excluir: boolean): Promise<boolean> {
+export async function cambiarExcluidos(db: Db, id: string, organizadorId: string, x: string, y: string, excluir: boolean, soloX = false): Promise<boolean> {
   const j = await delOrganizador(db, id, organizadorId)
   if (!j || !esUuid(x) || !esUuid(y) || x === y) return false
   const filas = await filasDe(db, id)
   if (j.sorteadoAt && !hayCambios(filas)) return false
   if (filas.filter((f) => (f.userId === x || f.userId === y) && f.estado !== 'sacado').length !== 2) return false
   const [a, b] = par(x, y)
-  if (excluir) await db.insert(amigoInvisibleExcluidos).values({ amigoInvisibleId: id, a, b }).onConflictDoNothing()
-  else await db.delete(amigoInvisibleExcluidos).where(and(eq(amigoInvisibleExcluidos.amigoInvisibleId, id), eq(amigoInvisibleExcluidos.a, a), eq(amigoInvisibleExcluidos.b, b)))
+  const delPar = and(eq(amigoInvisibleExcluidos.amigoInvisibleId, id), eq(amigoInvisibleExcluidos.a, a), eq(amigoInvisibleExcluidos.b, b))
+  if (!excluir) {
+    await db.delete(amigoInvisibleExcluidos).where(delPar)
+    return true
+  }
+  const nuevo = soloX ? x : null
+  const [ya] = await db.select({ soloDe: amigoInvisibleExcluidos.soloDe }).from(amigoInvisibleExcluidos).where(delPar)
+  const soloDe = !ya || ya.soloDe === nuevo ? nuevo : null
+  await db.insert(amigoInvisibleExcluidos).values({ amigoInvisibleId: id, a, b, soloDe })
+    .onConflictDoUpdate({ target: [amigoInvisibleExcluidos.amigoInvisibleId, amigoInvisibleExcluidos.a, amigoInvisibleExcluidos.b], set: { soloDe } })
   return true
 }
 
@@ -488,12 +502,13 @@ function mezclar<T>(xs: T[], azar: (n: number) => number): T[] {
 }
 
 /**
- * El sorteo: a cada uno, alguien que no es él ni alguien con quien no se toca, y cada uno recibe de uno solo. Primero
- * busca uno sin parejas que se regalen entre sí (A a B y B a A); si no hay, cualquiera. Null si no hay forma.
+ * El sorteo: a cada uno, alguien que no es él ni alguien a quien no le puede regalar (noLeRegalan: [de, para]; los que
+ * no se tocan van para los dos lados), y cada uno recibe de uno solo. Primero busca uno sin parejas que se regalen entre
+ * sí (A a B y B a A); si no hay, cualquiera. Null si no hay forma.
  */
-export function asignar(ids: string[], excluidos: [string, string][], azar: (n: number) => number = randomInt): Map<string, string> | null {
-  const prohibido = new Set(excluidos.map(([a, b]) => par(a, b).join('|')))
-  const puede = (de: string, para: string) => de !== para && !prohibido.has(par(de, para).join('|'))
+export function asignar(ids: string[], noLeRegalan: [string, string][], azar: (n: number) => number = randomInt): Map<string, string> | null {
+  const prohibido = new Set(noLeRegalan.map(([de, para]) => `${de}|${para}`))
+  const puede = (de: string, para: string) => de !== para && !prohibido.has(`${de}|${para}`)
   const intentar = (sinParejas: boolean) => {
     const orden = mezclar(ids, azar)
     const asignado = new Map<string, string>()
@@ -536,7 +551,7 @@ export async function sortear(db: Db, id: string, organizadorId: string, enviar?
     if (otraVez && (yaPaso(j) || !hayCambios(filas))) return { ok: false, reason: 'no_permitido' }
     const juegan = filas.filter((f) => f.estado === 'juega').map((f) => f.userId)
     if (juegan.length < MIN_JUGADORES) return { ok: false, reason: 'pocos' }
-    const asignado = asignar(juegan, await paresExcluidos(t, id), azar)
+    const asignado = asignar(juegan, await noLeRegalan(t, id), azar)
     if (!asignado) return { ok: false, reason: 'imposible' }
     // lo del sorteo anterior ya no vale para nadie: ni a quién, ni que lo vio, ni que ya tenía el regalo
     if (otraVez) {
@@ -589,7 +604,8 @@ export type VistaJuego = {
    */
   gente: { persona: Persona; estado: 'invitado' | 'juega' | 'no_juega'; vio: boolean; espera: boolean }[]
   /** solo para el que organiza: los que no se tocan */
-  excluidos: [Persona, Persona][]
+  /** Lo de "Que no se toquen" (solo para el que organiza): de no le regala a para, y si ambos, para a de tampoco. */
+  excluidos: { de: Persona; para: Persona; ambos: boolean }[]
   /** el que organiza cerró las altas: el link no suma a nadie */
   altasCerradas: boolean
   /** ya son el tope: no entra nadie más */
@@ -671,9 +687,8 @@ export async function amigoInvisibleParaViewer(db: Db, id: string, userId: strin
       return persona ? [{ persona, estado: f.estado as 'invitado' | 'juega' | 'no_juega', vio: !!f.vioAt, espera: f.esperaSorteo }] : []
     }),
     excluidos: excluidos.flatMap((e) => {
-      const a = gente.get(e.a)
-      const b = gente.get(e.b)
-      return a && b ? [[a, b] as [Persona, Persona]] : []
+      const [de, para] = [gente.get(e.soloDe === e.b ? e.b : e.a), gente.get(e.soloDe === e.b ? e.a : e.b)]
+      return de && para ? [{ de, para, ambos: !e.soloDe }] : []
     }),
     altasCerradas: !!j.altasCerradasAt, lleno,
     esperoSorteo: sorteado && juego && !mia.regalaA ? (mia.esperaSorteo ? 'nuevo' : 'hueco') : null,
