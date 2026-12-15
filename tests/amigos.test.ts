@@ -11,7 +11,7 @@ import { miGente } from '@/lib/gente'
 import { cambiarLinkParaRegalar } from '@/lib/lists'
 import { noSugerir, sumarNoSugerir } from '@/lib/no-sugerir'
 import {
-  aceptarLinkDeAmigo, asegurarUsuario, buscarPorUsuario, cambiarUsuario, cancelarSolicitud, cuantasRecibidas, dejarDeSerAmigos,
+  aceptarLinkDeAmigo, asegurarUsuario, buscarPorMail, buscarPorUsuario, cambiarUsuario, cancelarSolicitud, cuantasRecibidas, dejarDeSerAmigos,
   miAmigoToken, misAmigos, normalizarUsuario, pedirAmistad, pedirAmistadPorMail, reclamarSolicitudesPorMail, relacionCon,
   responderSolicitud, SOLICITUDES_POR_DIA, solicitudesEnviadas, solicitudesRecibidas, sugerenciasDeAmigos, USUARIO, usuarioDelNombre,
 } from '@/lib/amigos'
@@ -243,6 +243,17 @@ describe('por mail', () => {
     await reclamarSolicitudesPorMail(db, ana.id, 'ana@mail.com')
     expect(await db.select().from(amistades)).toHaveLength(1)
     expect(await relacionCon(db, euge.id, ana.id)).toBe('recibida')
+  })
+
+  test('buscarlo por mail: se ve quién es antes de mandarle nada; si nadie entró con ese mail, vacío', async () => {
+    const db = await createTestDb()
+    const sofi = await usuario(db, 'Sofi', 'Sofi.G@Mail.com')
+    await asegurarUsuario(db, sofi.id)
+    expect(await buscarPorMail(db, '  sofi.g@MAIL.com ')).toEqual([{ id: sofi.id, nombre: 'Sofi', usuario: 'sofi', foto: null }])
+    expect(await buscarPorMail(db, 'nadie@mail.com')).toEqual([])
+    expect(await buscarPorMail(db, 'no es un mail')).toEqual([])
+    // buscar no le manda nada
+    expect(await db.select().from(amistades)).toEqual([])
   })
 
   test('un mail mal escrito, o el propio', async () => {

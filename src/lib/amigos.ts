@@ -116,6 +116,18 @@ export function normalizarEmail(s: unknown): string | null {
   return e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : null
 }
 
+/**
+ * Quién entró con ese mail (para mostrarlo antes de mandarle la solicitud, como con el @usuario). Casi siempre uno; puede
+ * haber más si Google le dio ese mail a otra cuenta (ver users.email). Vacío si nadie: ahí se lo invita a GiftR.
+ */
+export async function buscarPorMail(db: Db, escrito: unknown): Promise<Persona[]> {
+  const email = normalizarEmail(escrito)
+  if (!email) return []
+  const filas = await db.select(camposPersona).from(users).where(and(sql`lower(${users.email}) = ${email}`, noEliminada))
+    .orderBy(users.nombre).limit(5)
+  return filas.map(persona)
+}
+
 // ---------------------------------------------------------------- solicitudes
 
 /** Cuántas solicitudes puede mandar alguien por día: alcanza para su gente y frena a quien quiera llenar a otros. */
@@ -214,8 +226,8 @@ export async function pedirAmistad(db: Db, de: string, para: string, enviar?: En
 
 /**
  * Por mail. A las cuentas que entraron con ese mail, como a cualquiera (ver pedirAmistad); si no hay ninguna, queda
- * esperando a que alguien entre con ese mail (ver reclamarSolicitudesPorMail). Para el que la manda es lo mismo haya o
- * no cuenta: no se puede averiguar con esto quién usa GiftR.
+ * esperando a que alguien entre con ese mail (ver reclamarSolicitudesPorMail). En Agregar amigo ya se ve antes si hay
+ * alguien con ese mail (buscarPorMail): esto queda para cuando no había nadie, o justo entró entre que buscó y la mandó.
  */
 export async function pedirAmistadPorMail(db: Db, de: string, escrito: unknown, enviar?: Enviar): Promise<ResultadoSolicitud> {
   const email = normalizarEmail(escrito)

@@ -8,7 +8,7 @@ import {
 } from '@/db/schema'
 import { borrarCuenta, CUENTA_ELIMINADA, exportarMisDatos, loQueCambiaAlBorrar } from '@/lib/cuenta'
 import { upsertUserFromGoogle, existeUsuario, guardarAliasPago } from '@/lib/users'
-import { asegurarUsuario, buscarPorUsuario, misAmigos, pedirAmistad, pedirAmistadPorMail, solicitudesRecibidas, sugerenciasDeAmigos } from '@/lib/amigos'
+import { asegurarUsuario, buscarPorMail, buscarPorUsuario, misAmigos, pedirAmistad, pedirAmistadPorMail, solicitudesRecibidas, sugerenciasDeAmigos } from '@/lib/amigos'
 import { archiveItem, borrarDeseo, createItem } from '@/lib/items'
 import { markBought, reserveItem } from '@/lib/claims'
 import { addComment } from '@/lib/comments'
@@ -213,6 +213,7 @@ test('borrar una cuenta que no compartía nada: no queda ni la fila, y su gente 
   expect(await solicitudesRecibidas(db, bruno.id)).toEqual([])
   expect((await novedadesDeAmigos(db, ana.id)).novedades).toEqual([])
   expect(await buscarPorUsuario(db, 'zacarias')).toBeNull()
+  expect(await buscarPorMail(db, ZACA.mail)).toEqual([])
   expect(await perfilPublico(db, z.token)).toBeNull()
   expect(await getListForViewer(db, z.token, { userId: ana.id })).toBeNull()
   // ni su id, ni su mail, ni su nombre, ni nada de lo que cargó, en ninguna tabla
@@ -480,6 +481,7 @@ test('después de borrar, entrar de nuevo con Google es una cuenta nueva y vací
   // la compra de antes quedó a nombre de "Cuenta eliminada", que no es la cuenta nueva ni se encuentra por su mail
   const [fantasma] = await eliminadas(db)
   expect(fantasma.id).not.toBe(otra.id)
+  expect((await buscarPorMail(db, ZACA.mail)).map((p) => p.id)).toEqual([otra.id])
   expect(await pedirAmistadPorMail(db, ana.id, ZACA.mail)).toEqual({ ok: true, estado: 'enviada' })
   expect((await solicitudesRecibidas(db, otra.id)).map((s) => s.de.nombre)).toEqual(['Ana'])
   expect(await solicitudesRecibidas(db, fantasma.id)).toEqual([])

@@ -93,22 +93,36 @@ test('la invitación a armar una lista en común, con sesión: "Unirme a la list
   expect(diceGrupo(p)).toBeNull()
 })
 
-test('la solicitud por mail no promete un mail: dice dónde la ve y ofrece avisarle por WhatsApp', async () => {
-  await preparar()
+test('por mail: si tiene cuenta se ve quién es y se le manda la solicitud; si no, se lo invita por WhatsApp', async () => {
+  const { giver } = await preparar()
   const agregar = (sp: Record<string, string>) => html(AgregarAmigo({ searchParams: Promise.resolve(sp) }))
-  const antes = await agregar({ q: 'sofi@test.com' })
-  expect(texto(antes)).toContain('No le llega ningún mail: la solicitud le aparece en GiftR cuando entre con ese mail.')
-  expect(texto(antes)).toContain('Dejarle la solicitud en GiftR')
-  expect(antes).toMatch(/href="https:\/\/wa\.me\/\?text=[^"]*%2Famigo%2F[^"]*"[^>]*>(<svg.*?<\/svg>)?Avisarle por WhatsApp/)
-  expect(texto(antes)).not.toContain('le llega ahora')
-  // mandada: lo mismo tenga o no cuenta (no se averigua quién usa GiftR), y otra vez el WhatsApp
+  // con cuenta: su nombre y el botón, que se la manda a esa cuenta (no al mail)
+  const rodri = await agregar({ q: ' RODRI@test.com ' })
+  expect(texto(rodri)).toContain('Rodri')
+  expect(rodri).toContain(`name="para" value="${giver.id}"`)
+  expect(texto(rodri)).toContain('Mandar solicitud')
+  expect(texto(rodri)).not.toContain('Todavía no está en GiftR')
+  expect(rodri).not.toContain('name="quien"')
+  expect(texto(await agregar({ q: 'rodri@test.com', amigo: 'enviada' }))).toContain('Listo, le mandaste la solicitud.')
+  // el propio
+  expect(texto(await agregar({ q: 'euge@test.com' }))).toContain('Ese sos vos')
+  // sin cuenta: invitarlo por WhatsApp con el link de amigo, o dejarle la solicitud a ese mail
+  const sofi = await agregar({ q: 'sofi@test.com' })
+  expect(texto(sofi)).toContain('Todavía no está en GiftR')
+  expect(sofi).toMatch(/href="https:\/\/wa\.me\/\?text=[^"]*%2Famigo%2F[^"]*"[^>]*>(<svg.*?<\/svg>)?Invitar por WhatsApp/)
+  expect(sofi).toContain('name="quien" value="sofi@test.com"')
+  expect(texto(sofi)).toContain('O dejale la solicitud para cuando entre')
+  expect(sofi).not.toContain('name="para"')
+  expect(texto(sofi)).not.toContain('le llega ahora')
+  // una sola invitación (la de abajo no se repite)
+  expect(texto(sofi).match(/Invitar por WhatsApp/g)).toHaveLength(1)
+  expect(texto(rodri)).toContain('Invitar a un amigo a GiftR')
+  // dejada: no promete un mail, dice dónde la ve, y otra vez el WhatsApp
   const despues = await agregar({ q: 'sofi@test.com', amigo: 'enviada' })
   expect(texto(despues)).toContain('Listo, la solicitud quedó esperando en GiftR.')
   expect(texto(despues)).toContain('No le mandamos ningún mail: la va a ver cuando entre a GiftR con sofi@test.com.')
-  expect(despues).toContain('Avisarle por WhatsApp')
+  expect(texto(despues).match(/Invitar por WhatsApp/g)).toHaveLength(1)
   expect(texto(despues)).not.toContain('le mandaste la solicitud')
-  // por @usuario sí le llega (el aviso en GiftR): el mensaje de siempre
-  expect(texto(await agregar({ q: '@rodri', amigo: 'enviada' }))).toContain('Listo, le mandaste la solicitud.')
 })
 
 test('"Todo el año", no "Eventos", en Tu gente y en Perfil; y la pestaña y el título de Tus regalos dicen lo mismo', async () => {
