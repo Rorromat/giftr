@@ -11,7 +11,7 @@ import { miGente } from '@/lib/gente'
 import { cambiarLinkParaRegalar } from '@/lib/lists'
 import { noSugerir, sumarNoSugerir } from '@/lib/no-sugerir'
 import {
-  aceptarLinkDeAmigo, asegurarUsuario, buscarPorMail, buscarPorUsuario, cambiarUsuario, cancelarSolicitud, cuantasRecibidas, dejarDeSerAmigos,
+  aceptarLinkDeAmigo, asegurarUsuario, buscarGente, buscarPorMail, buscarPorUsuario, cambiarUsuario, cancelarSolicitud, cuantasRecibidas, dejarDeSerAmigos,
   miAmigoToken, misAmigos, normalizarUsuario, pedirAmistad, pedirAmistadPorMail, reclamarSolicitudesPorMail, relacionCon,
   responderSolicitud, SOLICITUDES_POR_DIA, solicitudesEnviadas, solicitudesRecibidas, sugerenciasDeAmigos, USUARIO, usuarioDelNombre,
 } from '@/lib/amigos'
@@ -254,6 +254,38 @@ describe('por mail', () => {
     expect(await buscarPorMail(db, 'no es un mail')).toEqual([])
     // buscar no le manda nada
     expect(await db.select().from(amistades)).toEqual([])
+  })
+
+  test('buscar por una parte del nombre, del @usuario o del mail: sin tildes, y nunca el mail ni por el dominio', async () => {
+    const db = await createTestDb()
+    const rodrigo = await usuario(db, 'Rodrigo Mateus', 'RorroMateus@gmail.com')
+    const ana = await usuario(db, 'Ana Mateus', 'ana.m@gmail.com')
+    const tomas = await usuario(db, 'Tomás Ramos', 'tramos@hotmail.com')
+    await cambiarUsuario(db, rodrigo.id, 'rodri_10')
+    await cambiarUsuario(db, tomas.id, 'tomi')
+    const ids = async (q: string) => (await buscarGente(db, q)).map((p) => p.id)
+    expect(await ids('rorro')).toEqual([rodrigo.id])
+    expect(await ids('MATEUS')).toEqual([ana.id, rodrigo.id])
+    expect(await ids('mateus ana')).toEqual([ana.id])
+    expect(await ids('tomas')).toEqual([tomas.id])
+    expect(await ids('TOMÁS ram')).toEqual([tomas.id])
+    expect(await ids('@rodri_1')).toEqual([rodrigo.id])
+    expect(await ids('rorromateus@gm')).toEqual([rodrigo.id])
+    // el dominio no cuenta (si no, "gmail" traería a todos), y _ o % no son comodines
+    expect(await ids('gmail')).toEqual([])
+    expect(await ids('d_i')).toEqual([])
+    expect(await ids('i_1')).toEqual([rodrigo.id])
+    expect(await ids('100%')).toEqual([])
+    // menos de 3 letras: nada
+    expect(await ids('ro')).toEqual([])
+    expect(await ids('  @ ')).toEqual([])
+    // primero el que tiene justo ese usuario, después los que empiezan así
+    const tomi2 = await usuario(db, 'Bruno Tomi', 'bruno@x.com')
+    await cambiarUsuario(db, tomi2.id, 'tomi2')
+    expect(await ids('tomi')).toEqual([tomas.id, tomi2.id])
+    // lo que se ve: foto, nombre y @usuario (el mail no)
+    expect(await buscarGente(db, 'rorro')).toEqual([{ id: rodrigo.id, nombre: 'Rodrigo Mateus', usuario: 'rodri_10', foto: null }])
+    expect(await buscarGente(db, 'a', 50)).toEqual([])
   })
 
   test('un mail mal escrito, o el propio', async () => {

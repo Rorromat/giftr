@@ -5,9 +5,10 @@ import { readFileSync } from 'node:fs'
 import { eq } from 'drizzle-orm'
 import { createTestDb, seedOwnerAndGiver } from './helpers'
 import type { Db } from '@/db/types'
-import { lists } from '@/db/schema'
+import { lists, users } from '@/db/schema'
 import { crearGrupo, unirseAGrupo } from '@/lib/groups'
 import { saltearBienvenida } from '@/lib/bienvenida'
+import { pedirAmistad } from '@/lib/amigos'
 
 // Los nombres de las cosas, iguales en toda la app (ver el glosario): "lista en común" y no "grupo", "Todo el año" y no
 // "Eventos", "regalo grupal" y no "Lo dividimos". Y los textos que prometían algo que no pasa. Con la base en PGlite y la
@@ -123,6 +124,29 @@ test('por mail: si tiene cuenta se ve quién es y se le manda la solicitud; si n
   expect(texto(despues)).toContain('No le mandamos ningún mail: la va a ver cuando entre a GiftR con sofi@test.com.')
   expect(texto(despues).match(/Invitar por WhatsApp/g)).toHaveLength(1)
   expect(texto(despues)).not.toContain('le mandaste la solicitud')
+})
+
+test('por una parte del nombre: la lista con foto y botón, también después de mandar; menos de 3 letras o nadie, lo dice', async () => {
+  const { owner, giver } = await preparar()
+  const [rodrigo] = await h.db.insert(users).values({ googleId: 'g-rm', nombre: 'Rodrigo Mateus', email: 'rorromateus@gmail.com' }).returning()
+  const agregar = (sp: Record<string, string>) => html(AgregarAmigo({ searchParams: Promise.resolve(sp) }))
+  const varios = await agregar({ q: 'rod' })
+  expect(varios).toContain('aria-label="Gente que encontramos"')
+  expect(varios).toContain(`name="para" value="${giver.id}"`)
+  expect(varios).toContain(`name="para" value="${rodrigo.id}"`)
+  expect(varios).toContain('aria-label="Sumar: Rodrigo Mateus"')
+  expect(texto(varios)).not.toContain('rorromateus@gmail.com')
+  // uno solo: la tarjeta grande
+  const uno = await agregar({ q: 'rorro' })
+  expect(uno).not.toContain('Gente que encontramos')
+  expect(texto(uno)).toContain('Rodrigo Mateus Mandar solicitud')
+  // después de mandar sigue la lista: se ve en qué quedó cada uno
+  await pedirAmistad(h.db, owner.id, rodrigo.id)
+  const despues = await agregar({ q: 'rod', amigo: 'enviada' })
+  expect(texto(despues)).toContain('Listo, le mandaste la solicitud.')
+  expect(texto(despues)).toContain('Rodrigo Mateus Enviada')
+  expect(texto(await agregar({ q: 'ro' }))).toContain('Escribí al menos 3 letras de su nombre, @usuario o mail.')
+  expect(texto(await agregar({ q: 'zzzz' }))).toMatch(/No encontramos a nadie con «\s*zzzz\s*»/)
 })
 
 test('"Todo el año", no "Eventos", en Tu gente y en Perfil; y la pestaña y el título de Tus regalos dicen lo mismo', async () => {

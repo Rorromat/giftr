@@ -4,7 +4,7 @@ import { auth } from '@/auth'
 import { db } from '@/db'
 import { pedirAmistadAction } from '@/app/actions'
 import {
-  asegurarUsuario, buscarPorMail, buscarPorUsuario, miAmigoToken, normalizarEmail, normalizarUsuario, relacionCon,
+  asegurarUsuario, buscarGente, buscarPorMail, MINIMO_BUSQUEDA, miAmigoToken, normalizarEmail, palabrasDeBusqueda, relacionCon,
   type Persona, type Relacion,
 } from '@/lib/amigos'
 import { AvisoAmigo, InvitarAmigos, mensajeDeInvitacion, PersonaFila } from '@/components/Amigos'
@@ -20,28 +20,51 @@ function PorWhatsApp({ link, children, className = 'gr-btn' }: { link: string; c
   )
 }
 
-/** Alguien que se encontró (por @usuario o por mail): quién es, y qué se puede hacer con él. */
-function Encontrado({ p, relacion, volver }: { p: Persona; relacion: Relacion; volver: string }) {
+/** Qué se puede hacer con alguien que se encontró: mandarle la solicitud (o aceptar la suya), o en qué están. */
+function Accion({ p, relacion, volver, fila = false }: { p: Persona; relacion: Relacion; volver: string; fila?: boolean }) {
+  if (relacion === 'yo') return <p className="flex-none text-sm font-medium">{fila ? 'Vos' : 'Ese sos vos 🙂'}</p>
+  if (relacion === 'amigos') {
+    return <p className="flex flex-none items-center gap-1.5 text-sm font-semibold"><Icon name="check" size={18} strokeWidth={2.6} />{fila ? 'Amigos' : 'Ya son amigos'}</p>
+  }
+  if (relacion === 'enviada') {
+    return <p className="flex flex-none items-center gap-1.5 text-sm font-medium"><Icon name="clock" size={18} />{fila ? 'Enviada' : 'Ya le mandaste una solicitud'}</p>
+  }
+  const texto = relacion === 'recibida' ? (fila ? 'Aceptar' : 'Aceptar su solicitud') : (fila ? 'Sumar' : 'Mandar solicitud')
   return (
-    <section className="gr-card flex flex-col gap-3 p-4">
-      <PersonaFila p={p} size={56} />
-      {relacion === 'yo' ? <p className="text-sm font-medium">Ese sos vos 🙂</p>
-        : relacion === 'amigos' ? <p className="flex items-center gap-2 text-sm font-semibold"><Icon name="check" size={18} strokeWidth={2.6} />Ya son amigos</p>
-        : relacion === 'enviada' ? <p className="flex items-center gap-2 text-sm font-medium"><Icon name="clock" size={18} />Ya le mandaste una solicitud</p>
-        : (
-          <form action={pedirAmistadAction}>
-            <input type="hidden" name="para" value={p.id} />
-            <input type="hidden" name="volver" value={volver} />
-            <BotonEnviar className="gr-btn-primary gr-btn--sm w-full">{relacion === 'recibida' ? 'Aceptar su solicitud' : 'Mandar solicitud'}</BotonEnviar>
-          </form>
-        )}
-    </section>
+    <form action={pedirAmistadAction} className="flex-none">
+      <input type="hidden" name="para" value={p.id} />
+      <input type="hidden" name="volver" value={volver} />
+      <BotonEnviar aria-label={fila ? `${texto}: ${p.nombre}` : undefined} className={`gr-btn-primary gr-btn--sm ${fila ? '' : 'w-full'}`}>{texto}</BotonEnviar>
+    </form>
   )
 }
 
 /**
- * Agregar un amigo: se busca por su @usuario o por su mail, y antes de mandarle nada se ve quién es (foto, nombre y
- * @usuario). Si nadie entró a GiftR con ese mail, se lo invita por WhatsApp con el link de amigo (al entrar ya quedan
+ * Los que se encontraron, con foto, nombre y @usuario antes de mandarles nada. Uno solo (su @usuario o su mail
+ * justo): la tarjeta grande. Varios (una parte del nombre): una fila cada uno, con su botón.
+ */
+function Encontrados({ gente, volver }: { gente: { p: Persona; relacion: Relacion }[]; volver: string }) {
+  if (gente.length === 1) {
+    const [{ p, relacion }] = gente
+    return (
+      <section className="gr-card flex flex-col gap-3 p-4">
+        <PersonaFila p={p} size={56} />
+        <Accion p={p} relacion={relacion} volver={volver} />
+      </section>
+    )
+  }
+  return (
+    <ul aria-label="Gente que encontramos" className="gr-card flex flex-col divide-y divide-gr-line px-3.5">
+      {gente.map(({ p, relacion }) => (
+        <li key={p.id} className="py-3"><PersonaFila p={p} size={44}><Accion p={p} relacion={relacion} volver={volver} fila /></PersonaFila></li>
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * Agregar un amigo: se busca por una parte de su nombre, su @usuario o su mail (ver buscarGente), o por su mail entero
+ * (buscarPorMail), y antes de mandarle nada se ve quién es (foto, nombre y @usuario). Si nadie entró a GiftR con ese mail, se lo invita por WhatsApp con el link de amigo (al entrar ya quedan
  * amigos); o se le deja la solicitud esperando a ese mail (no sale ningún mail: la ve cuando entre, ver
  * pedirAmistadPorMail). Abajo, el mismo link de amigo para invitar.
  */
@@ -52,12 +75,11 @@ export default async function AgregarAmigo({ searchParams }: { searchParams: Pro
   const yo = session.userId
   const q = typeof escrito === 'string' ? escrito.trim().slice(0, 254) : ''
   const email = normalizarEmail(q)
-  const usuario = email ? null : normalizarUsuario(q)
-  const [porUsuario, porMail, miUsuario, token] = await Promise.all([
-    usuario ? buscarPorUsuario(db, usuario) : null, email ? buscarPorMail(db, email) : [], asegurarUsuario(db, yo), miAmigoToken(db, yo),
+  const corto = !email && !palabrasDeBusqueda(q)
+  const [encontrados, miUsuario, token] = await Promise.all([
+    email ? buscarPorMail(db, email) : corto ? [] : buscarGente(db, q), asegurarUsuario(db, yo), miAmigoToken(db, yo),
   ])
-  const encontrados = porUsuario ? [porUsuario] : porMail
-  const relaciones = await Promise.all(encontrados.map((p) => relacionCon(db, yo, p.id)))
+  const gente = await Promise.all(encontrados.map(async (p) => ({ p, relacion: await relacionCon(db, yo, p.id) })))
   const volver = `/gente/agregar?q=${encodeURIComponent(q)}`
   const linkAmigo = token ? `${process.env.NEXT_PUBLIC_BASE_URL ?? ''}/amigo/${token}` : null
   // se la dejó a un mail sin cuenta: se le dice lo que pasa de verdad (no le llega un mail)
@@ -70,10 +92,10 @@ export default async function AgregarAmigo({ searchParams }: { searchParams: Pro
       <PageHeader title="Agregar amigo" back="/gente" backLabel="Volver a tu gente" />
 
       <form action="/gente/agregar" className="flex flex-col gap-2">
-        <label htmlFor="quien" className="text-sm font-semibold">Su @usuario o su mail</label>
+        <label htmlFor="quien" className="text-sm font-semibold">Su nombre, @usuario o mail</label>
         <div className="flex gap-2">
           <input id="quien" name="q" defaultValue={q} required maxLength={254} autoComplete="off" autoCapitalize="none"
-                 spellCheck={false} placeholder="@usuario o nombre@mail.com" className="gr-input min-w-0 flex-1" />
+                 spellCheck={false} placeholder="Nombre, @usuario o mail" className="gr-input min-w-0 flex-1" />
           <button className="gr-btn-primary gr-btn--sm flex-none">Buscar</button>
         </div>
         <p className="text-[13px] text-gr-muted">Si acepta, se ven las listas y los cumples.</p>
@@ -91,10 +113,10 @@ export default async function AgregarAmigo({ searchParams }: { searchParams: Pro
         </section>
       ) : <AvisoAmigo amigo={amigo} />}
 
-      {q && !amigo && (
-        encontrados.length ? (
-          encontrados.map((p, i) => <Encontrado key={p.id} p={p} relacion={relaciones[i]} volver={volver} />)
-        ) : email ? (
+      {/* con lo que se encontró, también después de mandar una: se ve en qué quedó cada uno */}
+      {q && gente.length > 0 && <Encontrados gente={gente} volver={volver} />}
+      {q && !gente.length && !amigo && (
+        email ? (
           <section className="gr-card flex flex-col gap-3 p-4">
             <div className="flex items-center gap-3">
               <span className="gr-row__icon"><Icon name="users" size={20} /></span>
@@ -116,8 +138,8 @@ export default async function AgregarAmigo({ searchParams }: { searchParams: Pro
           </section>
         ) : (
           <p className="gr-empty px-4 py-5 text-center text-sm">
-            {usuario ? <>No hay nadie con <span className="font-semibold">@{usuario}</span>. Fijate cómo lo escribió, o mandale tu link de amigo.</>
-              : 'Escribí su @usuario (letras, números, punto o guión bajo) o su mail.'}
+            {corto ? `Escribí al menos ${MINIMO_BUSQUEDA} letras de su nombre, @usuario o mail.`
+              : <>No encontramos a nadie con <span className="font-semibold [overflow-wrap:anywhere]">«{q}»</span>. Fijate cómo lo escribió, o invitalo con tu link de amigo.</>}
           </p>
         )
       )}

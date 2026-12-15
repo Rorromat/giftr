@@ -128,6 +128,44 @@ export async function buscarPorMail(db: Db, escrito: unknown): Promise<Persona[]
   return filas.map(persona)
 }
 
+/** Para comparar sin tildes ni mayúsculas: "Tomás" = "tomas". */
+export const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+const CON_TILDE = 'ÁÀÄÂÃÉÈËÊÍÌÏÎÓÒÖÔÕÚÙÜÛÑÇáàäâãéèëêíìïîóòöôõúùüûñç'
+const SIN_TILDE = sinTildes(CON_TILDE)
+export const MINIMO_BUSQUEDA = 3
+const escaparLike = (s: string) => s.replace(/[\\%_]/g, '\\$&')
+
+/** Las palabras de lo que escribió en Agregar amigo (sin @ adelante, sin tildes); null si son menos de 3 letras. */
+export function palabrasDeBusqueda(escrito: unknown): string[] | null {
+  if (typeof escrito !== 'string') return null
+  const palabras = sinTildes(escrito.slice(0, 100)).split(/\s+/).map((p) => p.replace(/^@+/, '')).filter(Boolean).slice(0, 4)
+  return palabras.join('').length >= MINIMO_BUSQUEDA ? palabras : null
+}
+
+/**
+ * Buscar gente por una parte de su nombre, su @usuario o su mail ("rorro" o "mateus" encuentran a rorromateus@…). Cada
+ * palabra tiene que estar en alguno de los tres. Del mail solo cuenta lo de antes de la @ (si no, "gmail" traería a
+ * todos), salvo que lo escrito tenga una @: ahí es el principio del mail. Nunca devuelve el mail: se ve lo mismo que en
+ * una lista (foto, nombre y @usuario). Primero el que tiene justo ese usuario, después los que empiezan así.
+ */
+export async function buscarGente(db: Db, escrito: unknown, max = 10): Promise<Persona[]> {
+  const palabras = palabrasDeBusqueda(escrito)
+  if (!palabras) return []
+  const nombre = sql`lower(translate(${users.nombre}, ${CON_TILDE}, ${SIN_TILDE}))`
+  const local = sql`split_part(lower(${users.email}), '@', 1)`
+  const cada = palabras.map((p) => {
+    const en = `%${escaparLike(p)}%`
+    return p.includes('@') ? sql`lower(${users.email}) like ${`${escaparLike(p)}%`}`
+      : sql`(${nombre} like ${en} or ${users.usuario} like ${en} or ${local} like ${en})`
+  })
+  const empieza = `${escaparLike(palabras[0])}%`
+  const filas = await db.select(camposPersona).from(users).where(and(noEliminada, ...cada))
+    .orderBy(sql`case when ${users.usuario} = ${palabras.join('')} then 0 when ${users.usuario} like ${empieza} then 1
+      when ${nombre} like ${empieza} or ${nombre} like ${`% ${empieza}`} then 2 when ${local} like ${empieza} then 3 else 4 end`, users.nombre)
+    .limit(max)
+  return filas.map(persona)
+}
+
 // ---------------------------------------------------------------- solicitudes
 
 /** Cuántas solicitudes puede mandar alguien por día: alcanza para su gente y frena a quien quiera llenar a otros. */
