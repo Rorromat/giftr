@@ -1230,7 +1230,9 @@ async function delRegalo(db: Db, giftId: string) {
 /**
  * El que organiza compró el regalo: a cada uno que le debe su parte le llega cuánto le toca (a Cuentas, donde la marca
  * paga). Ya fuera de la transacción, como los codazos: el regalo no queda bloqueado mientras contestan los servicios de push.
- * A los dueños de la lista nunca: no pueden estar en el regalo (ver sumarseARegalo y unirseAGrupo).
+ * A los dueños de la lista casi nunca: no pueden sumarse (ver sumarseARegalo), y al hacerse dueño de una lista en común
+ * se sale de los regalos abiertos de esa lista (ver unirseAGrupo). De uno ya comprado, no: ya lo compró con los demás y su
+ * parte es plata de verdad. Sigue en Cuentas y le siguen llegando los avisos de esa plata, de algo que ya conoce.
  */
 async function avisarCompra(db: Db, giftId: string, encargadoId: string, enviar?: Enviar) {
   const [r, deben, quien, [encargado]] = await Promise.all([

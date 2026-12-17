@@ -65,9 +65,12 @@ test('se ve lo que queda libre y lo que reservaste vos, como en su lista', async
   const { novedades } = await novedadesDeAmigos(db, euge.id)
   const [v, m] = novedades
   expect(v.item).toMatchObject({ titulo: 'Vinilo', disponible: false })
-  expect(v.item.claims).toEqual([expect.objectContaining({ esMia: true })])
+  expect(v.item.mia).toBe(true)
   expect(m.item).toMatchObject({ titulo: 'Mate', disponible: false })
-  expect(m.item.claims).toEqual([expect.objectContaining({ esMia: false })])
+  expect(m.item.mia).toBe(false)
+  // de las reservas, nada más que eso: ni quién reservó (llega entero al navegador)
+  expect(JSON.stringify(novedades)).not.toContain('Rodri')
+  expect(m.item).not.toHaveProperty('claims')
 })
 
 test('Me lo robo: el deseo pasa a tu lista, sin las notas ni las reservas, y una sola vez', async () => {

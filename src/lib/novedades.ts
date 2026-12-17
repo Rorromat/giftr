@@ -14,8 +14,15 @@ import { urlFoto } from '@/lib/users'
 // queda libre y lo que reservaste vos, nunca quién reservó qué si no sos vos (es lo mismo que ve cualquiera que regala).
 // Y "Me lo robo": sumar a tu lista un deseo de otro, porque querés lo mismo.
 
+/**
+ * El deseo, sin sus reservas: a la tarjeta le alcanza con si está libre y si es tuyo (mia: lo reservaste o estás en el
+ * regalo grupal). Lo que va acá llega entero al navegador (también al traer más): con las reservas viajaban quién
+ * reservó, su nota de compra y los del regalo grupal, que la pantalla no mostraba pero cualquiera veía en el código.
+ */
+export type ItemDeNovedad = Omit<GiverItemView, 'claims'> & { mia: boolean }
+
 export type Novedad = {
-  item: GiverItemView
+  item: ItemDeNovedad
   creado: Date
   dueno: { id: string; nombre: string; foto: string | null }
   /** el link de su lista, para reservar y ver el deseo */
@@ -65,12 +72,15 @@ export async function novedadesDeAmigos(db: Db, userId: string, { despues, limit
     reservas.set(listId, await loadClaimViews(db, listId, deLista.map((f) => f.item), viewer))
   }))
 
-  const novedades = pagina.map((f): Novedad => ({
-    item: toGiverView(pickItemFields(f.item), reservas.get(f.item.listId)?.get(f.item.id) ?? []),
-    creado: f.item.createdAt,
-    dueno: { id: f.duenoId, nombre: f.nombre, foto: urlFoto({ id: f.duenoId, fotoAt: f.fotoAt, avatarUrl: f.avatarUrl }) },
-    token: f.token,
-  }))
+  const novedades = pagina.map((f): Novedad => {
+    const { claims, ...item } = toGiverView(pickItemFields(f.item), reservas.get(f.item.listId)?.get(f.item.id) ?? [])
+    return {
+      item: { ...item, mia: claims.some((c) => c.esMia || !!c.grupal?.soyParte) },
+      creado: f.item.createdAt,
+      dueno: { id: f.duenoId, nombre: f.nombre, foto: urlFoto({ id: f.duenoId, fotoAt: f.fotoAt, avatarUrl: f.avatarUrl }) },
+      token: f.token,
+    }
+  })
   return { novedades, siguiente: filas.length > limite ? cursor(novedades.at(-1)!) : null }
 }
 

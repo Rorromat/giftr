@@ -173,6 +173,16 @@ test('exportar el amigo invisible: a quién le regala, sí; quién le regala a �
   const d = (await exportarMisDatos(db, z.id))!
   expect(d.amigosInvisibles).toMatchObject([{ nombre: 'Oficina', loOrganizas: false, jugas: 'si', sorteado: true, leRegalasA: leRegala, preguntasQueHiciste: [{ pregunta: '¿qué talle usás?' }] }])
   expect(JSON.stringify(d)).not.toContain(quienLeRegala)
+
+  // las que le hicieron a Zaca: las del sorteo de ahora, como en la pantalla; las de antes de volver a sortear, no (si
+  // el que le preguntaba se bajó, sabría que era él)
+  const otro = filas.find((f) => f.regalaA === z.id)!.userId
+  await verAQuienLeRegalo(db, r.id, otro)
+  expect(await preguntar(db, r.id, otro, '¿te gusta el té?')).toBe(true)
+  const conPregunta = (await exportarMisDatos(db, z.id))!
+  expect(conPregunta.amigosInvisibles[0].preguntasQueTeHicieron).toEqual([{ pregunta: '¿te gusta el té?', respuesta: null }])
+  await db.update(amigosInvisibles).set({ sorteadoAt: new Date(Date.now() + 1000) }).where(eq(amigosInvisibles.id, r.id))
+  expect((await exportarMisDatos(db, z.id))!.amigosInvisibles[0].preguntasQueTeHicieron).toEqual([])
 })
 
 // ---------------------------------------------------------------- borrar

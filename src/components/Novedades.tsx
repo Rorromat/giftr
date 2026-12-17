@@ -122,7 +122,7 @@ export function BotonRobar({ token, itemId, variante = 'boton', className = '' }
 
 /** Reservar desde el feed: lleva al deseo, que tiene "Reservar" en su barra, de un toque (ver ComoLoRegalas). */
 function Reservar({ n }: { n: NovedadVista }) {
-  const mia = n.item.claims.some((c) => c.esMia || c.grupal?.soyParte)
+  const mia = n.item.mia
   const href = `/l/${n.token}/item/${n.item.id}`
   if (mia) {
     return (

@@ -208,8 +208,11 @@ export async function exportarMisDatos(db: Db, userId: string, ahora = new Date(
       jugas: mia.estado === 'juega' ? 'si' as const : mia.estado === 'invitado' ? 'no contestaste' as const : 'no' as const,
       sorteado: !!j.sorteadoAt, leRegalasA: leRegalaA, yaTenesElRegalo: !!mia.yaLoTengoAt,
       preguntasQueHiciste: preguntas.filter((p) => p.amigoInvisibleId === j.id && p.deUserId === userId).map((p) => ({ pregunta: p.texto, respuesta: p.respuesta })),
-      // las que le hizo quien le regala: sin decir quién (él tampoco lo ve)
-      preguntasQueTeHicieron: preguntas.filter((p) => p.amigoInvisibleId === j.id && p.paraUserId === userId).map((p) => ({ pregunta: p.texto, respuesta: p.respuesta })),
+      // las que le hizo quien le regala: sin decir quién (él tampoco lo ve). Las mismas que en la pantalla, las de desde el
+      // último sorteo (ver preguntasParaMi): con las de antes, si el que se bajó le había preguntado, sabría quién era
+      preguntasQueTeHicieron: preguntas
+        .filter((p) => p.amigoInvisibleId === j.id && p.paraUserId === userId && !!j.sorteadoAt && p.createdAt >= j.sorteadoAt)
+        .map((p) => ({ pregunta: p.texto, respuesta: p.respuesta })),
       ...(j.organizadorId === userId && {
         losDemas: jugadores.filter((g) => g.juegoId === j.id).map((g) => ({ nombre: g.nombre, estado: g.estado })),
       }),
