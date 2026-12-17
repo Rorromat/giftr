@@ -41,15 +41,18 @@ import { plata } from '@/lib/pesos'
 // Lo que se dibuja de cada deseo. Sin identificarse no hay estados: todos se ven igual y "Reservar" pide el nombre.
 type Tarjeta = OwnerItemView & { claims: ClaimView[]; disponible: boolean; quedan: number | null; juntado: number | null }
 
-/** sinNombres: al que mira no le toca saber quién (ver sinNombresPara): "Reservado" a secas; lo suyo, sí. */
-function estadoNoDisponible(item: Tarjeta, sinNombres: boolean) {
+/**
+ * sinNombres: al que mira no le toca saber quién (ver sinNombresPara): "Reservado" a secas; lo suyo, sí. sinGrupal: es el
+ * amigo invisible de un dueño (ver esSuAmigoInvisible): no se lo invita a sumarse a un regalo grupal.
+ */
+function estadoNoDisponible(item: Tarjeta, sinNombres: boolean, sinGrupal: boolean) {
   // comprado solo si ya se compró todo; si no, quién se ocupa (sin esconder a los demás detrás del primero)
   if (item.claims.length && item.claims.every((c) => c.estado === 'comprado')) return '✓ Comprado'
   const grupal = item.claims.find((c) => c.grupal && c.estado === 'reservado')?.grupal
   if (grupal && item.claims.length === 1) {
     if (grupal.soyParte) return 'Estás en el regalo grupal'
     // al que sacó el encargado no se lo invita: no se puede sumar (ver sumarseARegalo); sin cuenta, tampoco
-    return `Regalo grupal de ${grupal.cuantos}${grupal.meSacaron || sinNombres ? '' : ' · sumate'}`
+    return `Regalo grupal de ${grupal.cuantos}${grupal.meSacaron || sinNombres || sinGrupal ? '' : ' · sumate'}`
   }
   const primero = item.claims.find((c) => c.esMia) ?? item.claims[0]
   const otros = item.claims.length - 1
@@ -57,7 +60,10 @@ function estadoNoDisponible(item: Tarjeta, sinNombres: boolean) {
     if (primero?.esMia) return `Lo reservaste vos${otros > 0 ? ` y ${otros} más` : ''}`
     return otros > 0 ? `Reservado por ${otros + 1} personas` : 'Reservado'
   }
-  return `Reservado por ${primero ? (primero.esMia ? 'vos' : primero.claimerNombre) : 'alguien'}${otros > 0 ? ` y ${otros} más` : ''}`
+  // la del amigo invisible del dueño llega sin nombre (ver delAmigoInvisible)
+  const quien = !primero ? 'alguien' : primero.esMia ? 'vos'
+    : primero.claimerNombre ?? (primero.delAmigoInvisible ? 'su amigo invisible' : 'alguien')
+  return `Reservado por ${quien}${otros > 0 ? ` y ${otros} más` : ''}`
 }
 
 /** Cuántas quedan de un deseo de varias unidades, o cuántas reservas hay de más (ver avisoDeCupo). */
@@ -253,7 +259,7 @@ export default async function ListaAjena({
             {/* lo que ya no está libre, con el puntito del acento */}
             {!item.disponible && (
               <p className="flex items-start gap-1.5 text-xs leading-snug font-bold [overflow-wrap:anywhere]">
-                <i aria-hidden className="mt-[5px] size-[7px] flex-none rounded-full bg-gr-acento" />{estadoNoDisponible(item, sinNombres)}
+                <i aria-hidden className="mt-[5px] size-[7px] flex-none rounded-full bg-gr-acento" />{estadoNoDisponible(item, sinNombres, vista.role === 'giver' && vista.soySuAmigoInvisible)}
               </p>
             )}
             {cuantas && <p className="text-xs text-gr-muted">{cuantas}</p>}

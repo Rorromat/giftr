@@ -42,9 +42,17 @@ export type OwnerItemView = {
 export type ClaimView = {
   id: string
   estado: 'reservado' | 'comprado'
-  /** Null: al que mira no le toca saber quién (un invitado sin cuenta en una lista que lo muestra solo con cuenta). */
+  /**
+   * Null: al que mira no le toca saber quién (un invitado sin cuenta en una lista que lo muestra solo con cuenta, o la
+   * reserva del amigo invisible del dueño, ver delAmigoInvisible).
+   */
   claimerNombre: string | null
   esMia: boolean
+  /**
+   * La hizo el amigo invisible del dueño (ver claims.anonima): a los demás no les llega el nombre (claimerNombre null) y
+   * se les dice "su amigo invisible"; a él, que los demás no ven que es suya.
+   */
+  delAmigoInvisible: boolean
   /** Solo en la reserva propia sin comprar: hasta cuándo dura. */
   vence: Date | null
   /** Solo en la compra suelta propia de este evento: "Me equivoqué, todavía no lo compré" (ver desmarcarComprado). */

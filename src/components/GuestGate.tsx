@@ -25,6 +25,9 @@ const MOTIVOS: Record<string, string> = {
   propio: 'En tu propia lista no podés reservar.',
   sin_identidad: 'Para reservar, decinos quién sos.',
   muchas: `Ya tenés ${RESERVAS_POR_LISTA} cosas reservadas de esta lista (cuentan también los regalos grupales en los que seguís solo). Marcá las que ya compraste o liberá alguna para reservar otra.`,
+  // armar un regalo grupal en la lista del que le tocó en un amigo invisible (ver iniciarRegaloGrupal); la pantalla no se lo
+  // ofrece: esto es para una pantalla vieja, de antes del sorteo
+  amigo_invisible: 'Sos su amigo invisible: en un regalo grupal se vería que sos vos. Si lo reservás solo, nadie ve tu nombre.',
   // "Me equivoqué, todavía no lo compré" con el tope lleno: volvería a ser una reserva más
   muchas_deshacer: `Ya tenés ${RESERVAS_POR_LISTA} cosas reservadas de esta lista. Para que esta vuelva a quedar reservada, marcá las que ya compraste o liberá alguna.`,
   // "Ya lo compré" sobre una reserva que había vencido, cuando el lugar ya lo tomó otro

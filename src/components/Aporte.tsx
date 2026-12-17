@@ -29,7 +29,7 @@ const NOMBRES_A_LA_VISTA = 4
  * no le toca verlos no le llega ninguno, ni cuántos son: ver loadClaimViews). Sin nadie más, nada.
  */
 export function QuienesAportaron({ claims }: { claims: ClaimView[] }) {
-  const otros = claims.filter((c) => !c.esMia).map((c) => c.claimerNombre ?? 'Alguien')
+  const otros = claims.filter((c) => !c.esMia).map((c) => c.claimerNombre ?? (c.delAmigoInvisible ? 'su amigo invisible' : 'Alguien'))
   if (!otros.length) return null
   const aLaVista = otros.slice(0, NOMBRES_A_LA_VISTA)
   const mas = otros.length - aLaVista.length

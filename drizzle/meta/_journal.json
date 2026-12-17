@@ -344,6 +344,13 @@
       "when": 1797011993882,
       "tag": "0048_sentido_excluidos",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797542992615,
+      "tag": "0049_reserva_del_amigo_invisible",
+      "breakpoints": true
     }
   ]
 }

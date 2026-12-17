@@ -14,6 +14,7 @@ import { dividir, plata, type Moneda } from '@/lib/pesos'
 import { simplificar, type Tramo } from '@/lib/simplificar'
 import { notaDeCompra } from '@/lib/limites'
 import { veQuienReservo } from '@/lib/acceso'
+import { esSuAmigoInvisible } from '@/lib/reserva-anonima'
 import { dejarAviso } from '@/lib/notifications'
 import { avisar, type Enviar } from '@/lib/codazos'
 
@@ -75,7 +76,8 @@ export type RegaloView = {
 /** La moneda de un regalo para lo que se muestra: nada si son pesos (lo de siempre), USD si son dólares. */
 const enSuMoneda = (m: Moneda): Moneda | undefined => (m === 'ARS' ? undefined : m)
 
-export type IniciarResult = { ok: true; giftId: string } | Exclude<ReserveResult, { ok: true }> | { ok: false; reason: 'ya_comprado' }
+export type IniciarResult =
+  | { ok: true; giftId: string } | Exclude<ReserveResult, { ok: true }> | { ok: false; reason: 'ya_comprado' | 'amigo_invisible' }
 
 /**
  * Arma un regalo grupal sobre un deseo: el usuario queda de encargado.
@@ -93,6 +95,9 @@ export async function iniciarRegaloGrupal(db: Db, itemId: string, userId: string
     if (!item) return { ok: false, reason: 'no_existe' }
     if (await esOFueDuenoDeLista(t, item.listId, userId)) return { ok: false, reason: 'propio' }
     if (item.estado !== 'activo') return { ok: false, reason: 'archivado' }
+    // En un regalo grupal se ve quién lo organiza y quién está: el amigo invisible del dueño se delataría (ver
+    // esSuAmigoInvisible). Lo reserva solo, y su reserva no muestra el nombre.
+    if (await esSuAmigoInvisible(t, item.listId, userId)) return { ok: false, reason: 'amigo_invisible' }
     // Una reserva propia que ya venció no se convierte (dejaría de vencer sin pasar por el tope de reservas): se reserva de
     // nuevo, como en reserveItem
     await expireStaleClaims(t, itemId)
@@ -137,6 +142,8 @@ export async function sumarseARegalo(db: Db, giftId: string, userId: string, ite
     // con "Ya lo tengo" el regalo sigue abierto para terminarlo, pero desde una pantalla vieja nadie se suma a algo que salió
     if (item?.estado !== 'activo' || !g || !(await admiteGente(t, g))) return false
     if (await esOFueDuenoDeLista(t, item.listId, userId)) return false
+    // como al armarlo: el amigo invisible del dueño no aparece en un regalo grupal de su lista (ver iniciarRegaloGrupal)
+    if (await esSuAmigoInvisible(t, item.listId, userId)) return false
     const [sacado] = await t.select({ userId: groupGiftSacados.userId }).from(groupGiftSacados)
       .where(and(eq(groupGiftSacados.giftId, giftId), eq(groupGiftSacados.userId, userId)))
     if (sacado) return false
@@ -1555,13 +1562,28 @@ export type Historial = {
 // quien: con qué agrupar el ranking ("u:<id>" o "g:<id>"); conQuien, lo mismo de cada uno de con. Queda del lado del
 // servidor: el id de un invitado es parte de su credencial y no puede llegar a la página (ni como key de React, que viaja
 // en el HTML).
-type Compra = { entrada: EntradaHistorial; quien: string; conQuien: string[] }
+// anonima: la compró el amigo invisible del dueño (ver claims.anonima): a los demás no les llega quién (ver tapar).
+type Compra = { entrada: EntradaHistorial; quien: string; conQuien: string[]; anonima: boolean }
+
+/** Quién fue, en una compra del amigo invisible del dueño, para todos menos para él ("Lo compró su amigo invisible"). */
+const SU_AMIGO_INVISIBLE = 'su amigo invisible'
+const DEL_AMIGO_INVISIBLE = 'amigo-invisible'
+
+/**
+ * La compra como la ve quien mira (yo: su "u:<id>" o "g:<id>"): la del amigo invisible, sin su nombre ni a quién agrupa
+ * en el ranking (iría sumándole uno a alguien que no figura en ninguna entrada), salvo para él mismo.
+ */
+const tapar = (c: Compra, yo: string): Compra => (c.anonima && c.quien !== yo
+  // la nota es texto suyo ("lo compramos con Sofi"): también diría quién es
+  ? { ...c, quien: DEL_AMIGO_INVISIBLE, entrada: { ...c.entrada, encargado: SU_AMIGO_INVISIBLE, nota: null } }
+  : c)
 
 async function comprasDeListas(db: Db, listIds: string[]): Promise<Compra[]> {
   if (!listIds.length) return []
   const sueltas = await db.select({
     id: claims.id, listId: items.listId, itemId: items.id, foto: items.fotoUrl, titulo: items.titulo, nota: claims.notaQueCompre, fecha: claims.updatedAt,
     userId: claims.claimerUserId, guestId: claims.claimerGuestId, userNombre: users.nombre, guestNombre: guestIdentities.nombre,
+    anonima: claims.anonima,
   }).from(claims)
     .innerJoin(items, eq(claims.itemId, items.id))
     .leftJoin(users, eq(claims.claimerUserId, users.id))
@@ -1589,12 +1611,15 @@ async function comprasDeListas(db: Db, listIds: string[]): Promise<Compra[]> {
     ...sueltas.map((s) => ({
       quien: s.userId ? `u:${s.userId}` : `g:${s.guestId}`,
       conQuien: [],
+      anonima: s.anonima,
       entrada: {
         id: s.id, listId: s.listId, itemId: s.itemId, foto: s.foto, titulo: s.titulo, nota: s.nota, fecha: s.fecha, grupal: false, con: [],
         encargado: s.userNombre ?? s.guestNombre ?? 'Alguien',
       },
     })),
     ...grupales.map((g) => ({
+      // el amigo invisible no arma ni se suma a un regalo grupal en la lista del que le tocó (ver iniciarRegaloGrupal)
+      anonima: false,
       quien: `u:${g.encargadoId}`,
       conQuien: miembros.filter((m) => m.giftId === g.id && m.userId !== g.encargadoId).map((m) => `u:${m.userId}`),
       entrada: {
@@ -1612,11 +1637,13 @@ async function comprasDeListas(db: Db, listIds: string[]): Promise<Compra[]> {
  */
 export async function historialDeLista(db: Db, listId: string, viewer: Viewer): Promise<Historial | null> {
   if (!(await veQuienReservo(db, listId, viewer))) return null
-  const compras = await comprasDeListas(db, [listId])
   const yo = viewer.userId ? `u:${viewer.userId}` : `g:${viewer.guestId}`
+  const compras = (await comprasDeListas(db, [listId])).map((c) => tapar(c, yo))
   const conteo = new Map<string, Historial['ranking'][number]>()
   for (const { entrada, quien } of compras) {
-    const fila = conteo.get(quien) ?? { nombre: entrada.encargado, cantidad: 0, esYo: quien === yo }
+    // en el ranking va solo, con mayúscula: es el nombre de la fila
+    const nombre = quien === DEL_AMIGO_INVISIBLE ? 'Su amigo invisible' : entrada.encargado
+    const fila = conteo.get(quien) ?? { nombre, cantidad: 0, esYo: quien === yo }
     fila.cantidad++
     conteo.set(quien, fila)
   }
@@ -1632,6 +1659,9 @@ export async function ultimosRegalos(db: Db, userId: string, listIds: string[]):
     ? (await db.select({ id: lists.id }).from(lists).where(and(inArray(lists.id, listIds), noEsNiFueDuenoSql(db, userId)))).map((l) => l.id)
     : []
   const ultimos = new Map<string, EntradaHistorial>()
-  for (const { entrada: e } of await comprasDeListas(db, ajenas)) if (!ultimos.has(e.listId)) ultimos.set(e.listId, e)
+  for (const c of await comprasDeListas(db, ajenas)) {
+    const { entrada: e } = tapar(c, `u:${userId}`)
+    if (!ultimos.has(e.listId)) ultimos.set(e.listId, e)
+  }
   return ultimos
 }

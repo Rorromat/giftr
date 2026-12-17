@@ -263,6 +263,12 @@ export const claims = pgTable('claims', {
   // Solo en el aporte a un deseo de aporte en plata (un claim que nace comprado: "Ya aporté"): cuánto dijo que aportó, en
   // pesos; vacío si no lo dijo. Lo ve quien lo anotó y nadie más: al dueño no le llega ni esto ni que existe.
   aporteMonto: integer('aporte_monto'),
+  // La hizo el amigo invisible del dueño (con el juego sorteado y antes de la fecha, ver esSuAmigoInvisible): a los demás
+  // que regalan no les llega quién fue, solo "su amigo invisible". Si no, los que juegan veían "Reservado por Rorro" en la
+  // lista de Facu y sabían quién le regalaba. Se decide al reservar y no cambia más: una reserva de antes del sorteo sigue
+  // con nombre (taparla justo después del sorteo lo delataría) y una que nació así no lo muestra nunca, aunque después
+  // se sortee de nuevo, se baje o pase la fecha.
+  anonima: boolean('anonima').notNull().default(false),
 }, (t) => [
   // lo reservado de un deseo (cada vista, y el conteo de reserveItem con el deseo bloqueado)
   index('claims_item_id_estado_idx').on(t.itemId, t.estado),

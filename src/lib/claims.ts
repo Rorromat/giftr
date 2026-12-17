@@ -7,6 +7,7 @@ import { esAporte, esRepetible, type TipoDeseo } from '@/lib/serialize'
 import { esUuid } from '@/lib/groups'
 import { esMontoDeAporte, notaDeCompra } from '@/lib/limites'
 import { desdeElUltimoEvento, eventoDeLista, hoyLocal, inicioDelDia } from '@/lib/events'
+import { reservaAnonima } from '@/lib/reserva-anonima'
 
 export const RESERVA_DIAS = 14
 /** Desde cuántos días antes del evento de la lista una reserva ya no vence sola (ver vencimientoDeReserva). */
@@ -192,6 +193,8 @@ export async function reserveItem(
       claimerUserId: viewer.userId ?? null,
       claimerGuestId: viewer.guestId ?? null,
       expiresAt: opts.sinVencimiento ? null : await vencimientoDeReserva(t, row.listId),
+      // la del amigo invisible del dueño no deja su nombre a la vista (ver esSuAmigoInvisible, reservaAnonima)
+      anonima: await reservaAnonima(t, row.listId, viewer),
     }).returning()
     return { ok: true, claimId: claim.id }
   })
@@ -362,6 +365,7 @@ export async function aportar(db: Db, itemId: string, viewer: Viewer, monto?: nu
     const [claim] = await t.insert(claims).values({
       itemId, claimerUserId: viewer.userId ?? null, claimerGuestId: viewer.guestId ?? null,
       estado: 'comprado', expiresAt: null, aporteMonto: cuanto,
+      anonima: await reservaAnonima(t, item.listId, viewer),
     }).returning({ id: claims.id })
     return { ok: true, claimId: claim.id }
   })

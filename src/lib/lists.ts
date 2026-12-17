@@ -11,6 +11,7 @@ import { regalosDeItem, type RegaloView } from '@/lib/regalos'
 import { asegurarListaPropia, newShareToken } from '@/lib/users'
 import { volverASeguirAmigos } from '@/lib/amigos'
 import { accesoALista, sinNombresPara, type MotivoAnonimo } from '@/lib/acceso'
+import { esSuAmigoInvisible } from '@/lib/reserva-anonima'
 
 type ListaDueno = { listId: string; tipo: 'personal' | 'grupo' }
 // Para el regalador: ownerNombre junta a todos los dueños ("Delfina y Martín"); grupoNombre solo en grupos.
@@ -25,10 +26,11 @@ type ListaRegalador = {
 // anonimo: no sabemos si el que mira es el dueño sin su sesión (ver Acceso en src/lib/acceso.ts), así que ve los deseos
 // como los ve el dueño: sin nada de la capa oculta. motivo: qué le falta para verla.
 // sinNombres: ve qué está ocupado pero no por quién (un invitado sin cuenta, ver sinNombresPara): lo que no le toca ver no
-// viene en la vista.
+// viene en la vista. soySuAmigoInvisible: el que mira le regala a un dueño en un amigo invisible (ver esSuAmigoInvisible):
+// no se le ofrece armar ni sumarse a un regalo grupal, donde se vería que es él.
 export type ListView =
   | ({ role: 'owner'; shareToken: string; items: OwnerItemView[] } & ListaDueno)
-  | ({ role: 'giver'; sinNombres: boolean; shareToken: string; items: GiverItemView[] } & ListaRegalador)
+  | ({ role: 'giver'; sinNombres: boolean; soySuAmigoInvisible: boolean; shareToken: string; items: GiverItemView[] } & ListaRegalador)
   | ({ role: 'anonimo'; motivo: MotivoAnonimo; shareToken: string; items: OwnerItemView[] } & ListaRegalador)
 
 export type CommentView = { id: string; autorNombre: string; texto: string; createdAt: Date }
@@ -48,7 +50,7 @@ export async function loadClaimViews(db: Db, listId: string, deseos: (typeof ite
   const rows = await db.select({
     id: claims.id, itemId: claims.itemId, estado: claims.estado,
     notaQueCompre: claims.notaQueCompre, expiresAt: claims.expiresAt, updatedAt: claims.updatedAt, aporteMonto: claims.aporteMonto,
-    claimerUserId: claims.claimerUserId, claimerGuestId: claims.claimerGuestId,
+    claimerUserId: claims.claimerUserId, claimerGuestId: claims.claimerGuestId, anonima: claims.anonima,
     userNombre: users.nombre, guestNombre: guestIdentities.nombre,
   }).from(claims)
     .leftJoin(users, eq(claims.claimerUserId, users.id))
@@ -81,16 +83,21 @@ export async function loadClaimViews(db: Db, listId: string, deseos: (typeof ite
     const esMia = (!!viewer.userId && r.claimerUserId === viewer.userId) ||
                   (!!viewer.guestId && r.claimerGuestId === viewer.guestId)
     if (aportes.has(r.itemId) && sinNombres && !esMia) continue
+    // la del amigo invisible del dueño: su nombre no sale de acá para nadie más (ver claims.anonima)
+    const tapada = (sinNombres || r.anonima) && !esMia
     const view: ClaimView = {
       id: r.id,
       estado: r.estado as 'reservado' | 'comprado',
-      claimerNombre: sinNombres && !esMia ? null : r.userNombre ?? r.guestNombre ?? 'Alguien',
+      claimerNombre: tapada ? null : r.userNombre ?? r.guestNombre ?? 'Alguien',
       esMia,
+      // a quien no ve nombres, tampoco esto: puede ser el dueño sin su sesión, y sabría qué eligió su amigo invisible
+      delAmigoInvisible: r.anonima && (esMia || !sinNombres),
       // cuándo vence una reserva es cosa de quien la hizo
       vence: esMia && r.estado === 'reservado' ? r.expiresAt : null,
       deshacer: esMia && r.estado === 'comprado' && !gente.length && r.updatedAt >= desde,
       // texto libre de quien lo compró ("lo compramos con Sofi"), como el hilo
-      notaQueCompre: sinNombres && !esMia ? null : r.notaQueCompre,
+      // (y del amigo invisible tampoco: "lo compramos con Sofi" diría quién es)
+      notaQueCompre: tapada ? null : r.notaQueCompre,
       // cuánto aportó cada uno es cosa suya: el de otro no viaja nunca
       monto: esMia && aportes.has(r.itemId) ? r.aporteMonto : null,
       grupal: gente.length
@@ -161,11 +168,12 @@ export async function getListForViewer(db: Db, shareToken: string, viewer: Viewe
 
   await expireStaleClaims(db)
   const sinNombres = sinNombresPara(list, viewer)
-  const [claimMap, juntado] = await Promise.all([
+  const [claimMap, juntado, soySuAmigoInvisible] = await Promise.all([
     loadClaimViews(db, list.id, activos, viewer, sinNombres), juntadoDeAportes(db, list.id, activos, viewer, sinNombres),
+    viewer.userId ? esSuAmigoInvisible(db, list.id, viewer.userId) : false,
   ])
   return {
-    role: 'giver', sinNombres, shareToken, ...paraRegalador(list, duenos),
+    role: 'giver', sinNombres, soySuAmigoInvisible, shareToken, ...paraRegalador(list, duenos),
     items: activos.map((i) => toGiverView(pickItemFields(i), claimMap.get(i.id) ?? [], juntado.get(i.id) ?? null)),
   }
 }
@@ -223,6 +231,8 @@ export type ItemDetail =
   | ({
     /** sinNombres: ve qué está ocupado pero no por quién (ver sinNombresPara): sin el hilo ni los regalos grupales. */
     role: 'giver'; sinNombres: boolean; item: GiverItemView; comments: CommentView[]; regalos: RegaloView[]
+    /** Le regala a un dueño en un amigo invisible: sin regalo grupal (ver ListView). */
+    soySuAmigoInvisible: boolean
     /** Su reserva de este deseo venció hace poco y no tiene otra: para marcarlo comprado o reservarlo de nuevo. */
     miVencida: { claimId: string; vencio: Date } | null
   } & ListaRegalador)
@@ -248,14 +258,15 @@ export async function getItemForViewer(db: Db, shareToken: string, itemId: strin
 
   await expireStaleClaims(db, itemId)
   const sinNombres = sinNombresPara(row.list, viewer)
-  const [claimMap, regalos, vencida, juntado] = await Promise.all([
+  const [claimMap, regalos, vencida, juntado, soySuAmigoInvisible] = await Promise.all([
     loadClaimViews(db, row.list.id, [row.item], viewer, sinNombres),
     sinNombres ? [] : regalosDeItem(db, itemId, viewer), miReservaVencida(db, itemId, viewer),
     juntadoDeAportes(db, row.list.id, [row.item], viewer, sinNombres),
+    viewer.userId ? esSuAmigoInvisible(db, row.list.id, viewer.userId) : false,
   ])
   const itemClaims = claimMap.get(itemId) ?? []
   return {
-    role: 'giver', sinNombres, ...paraRegalador(row.list, duenos),
+    role: 'giver', sinNombres, soySuAmigoInvisible, ...paraRegalador(row.list, duenos),
     item: toGiverView(pickItemFields(row.item), itemClaims, juntado.get(itemId) ?? null),
     regalos,
     miVencida: itemClaims.some((c) => c.esMia) || regalos.some((r) => r.soyParte) ? null : vencida,

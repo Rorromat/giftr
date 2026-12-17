@@ -100,8 +100,13 @@ export default async function DetalleItem({ params, searchParams }: {
   // el sello sobre la foto, si te toca a vos: lo reservaste, lo compraste o se compró el regalo grupal en el que estás
   const sello: TipoSello | null = mia ? (mia.estado === 'comprado' ? 'listo' : 'tuyo')
     : regalos.some((r) => r.soyParte && r.estado === 'comprado') ? 'todos' : null
+  // Le regala a un dueño en un amigo invisible (ver esSuAmigoInvisible): ni arma ni se suma a un regalo grupal, donde los
+  // demás verían que es él. Reservado solo, su nombre no se ve.
+  const soySuAmigoInvisible = !!giver?.soySuAmigoInvisible
   // Una persona, una reserva por deseo (ver sumarseARegalo): en vez de "Me sumo", por qué no
-  const ocupado = mia ? (mia.estado === 'comprado' ? 'Ya lo compraste vos: no hace falta que te sumes.'
+  const ocupado = soySuAmigoInvisible
+    ? 'Sos su amigo invisible: en un regalo grupal se vería que sos vos. Si lo reservás solo, nadie ve tu nombre.'
+    : mia ? (mia.estado === 'comprado' ? 'Ya lo compraste vos: no hace falta que te sumes.'
     : 'Lo reservaste vos solo. Si preferís sumarte a este regalo, primero liberá tu reserva.')
     : enUnRegalo ? 'Ya estás en otro regalo grupal de este deseo.' : null
   const tienda = item.linkTienda && sitioDeLaTienda(item.linkTienda)
@@ -152,6 +157,10 @@ export default async function DetalleItem({ params, searchParams }: {
         <input name="texto" required maxLength={LARGO.comentario} placeholder="Coordiná con los demás…" className="gr-input min-w-0 flex-1 shadow-none" />
         <BotonEnviar className="gr-btn gr-btn--dark min-h-[50px] px-4 text-[15px]">Enviar</BotonEnviar>
       </form>
+      {/* la reserva del amigo invisible no dice quién es, pero el hilo sí: que lo sepa antes de escribir */}
+      {soySuAmigoInvisible && (
+        <p className="-mt-1 text-xs leading-snug text-gr-muted">Lo que escribas acá va con tu nombre: si contás que lo vas a regalar vos, se van a dar cuenta de que sos su amigo invisible.</p>
+      )}
     </section>
   )
   // un invitado (con "¿Es tu lista?" arriba, el link ya va ahí). Con cuenta, no: la sesión se cierra desde Perfil
@@ -245,6 +254,7 @@ export default async function DetalleItem({ params, searchParams }: {
               {c.grupal ? `Regalo grupal de ${c.grupal.cuantos}${c.estado === 'comprado' ? ': ya lo compraron' : ''}`
                 : c.esMia ? (c.estado === 'comprado' ? 'Vos lo compraste' : 'Vos lo reservaste')
                   : c.claimerNombre ? `${c.claimerNombre} lo ${c.estado === 'comprado' ? 'compró' : 'reservó'}`
+                    : c.delAmigoInvisible ? `Su amigo invisible lo ${c.estado === 'comprado' ? 'compró' : 'reservó'}`
                     : c.estado === 'comprado' ? 'Ya lo compraron' : 'Reservado'}
               {c.notaQueCompre && <span className="text-gr-muted"> — compró: {c.notaQueCompre}</span>}
             </span>
@@ -280,7 +290,7 @@ export default async function DetalleItem({ params, searchParams }: {
                 <GuestGate token={token} itemId={item.id} identified={identified} volver={aqui} conCartel={!!reserva} texto="Reservar de nuevo"
                            para={ownerNombre} plural={plural} />
                 {/* el de abajo no sale mientras se ve esto: que también pueda armar uno (con su cuenta: sin ella no puede) */}
-                {logueado && <ArmarRegaloGrupal token={token} itemId={item.id} logueado />}
+                {logueado && !soySuAmigoInvisible && <ArmarRegaloGrupal token={token} itemId={item.id} logueado />}
               </>
             )}
           </div>
@@ -317,7 +327,7 @@ export default async function DetalleItem({ params, searchParams }: {
           <ComoLoRegalas secundaria={verEnTienda}
                          reservar={<GuestGate token={token} itemId={item.id} identified={identified} variant="primary" volver={aqui} conCartel={!!reserva}
                                               para={ownerNombre} plural={plural} />}
-                         grupal={giver && logueado && <FormDividir token={token} itemId={item.id} amigos={amigos} />} />
+                         grupal={giver && logueado && !soySuAmigoInvisible && <FormDividir token={token} itemId={item.id} amigos={amigos} />} />
         ) : <BarraDeLaFicha secundaria={verEnTienda} />}
 
         {miClaim && (
@@ -326,6 +336,10 @@ export default async function DetalleItem({ params, searchParams }: {
                 Google le avisamos antes de que venza */}
             <ReservaConfirmada vence={miClaim.vence} entrar={logueado ? undefined : aqui}
                                recuperar={linkParaVolver(viewer, detalle.listId, token)} />
+            {/* que no tema haberse delatado: la reserva del amigo invisible sale sin su nombre (ver claims.anonima) */}
+            {miClaim.delAmigoInvisible && (
+              <p className="text-xs leading-snug text-gr-muted">Como sos su amigo invisible, los demás ven &ldquo;su amigo invisible&rdquo;, no tu nombre.</p>
+            )}
             <form action={boughtAction} className="flex flex-col gap-2.5">
               <input type="hidden" name="token" value={token} />
               <input type="hidden" name="itemId" value={item.id} />
@@ -339,7 +353,7 @@ export default async function DetalleItem({ params, searchParams }: {
               <input type="hidden" name="claimId" value={miClaim.id} />
               <BotonEnviar className="min-h-11 text-sm font-semibold underline underline-offset-4">Liberar reserva</BotonEnviar>
             </form>
-            {logueado && <ArmarRegaloGrupal token={token} itemId={item.id} logueado convertir />}
+            {logueado && !soySuAmigoInvisible && <ArmarRegaloGrupal token={token} itemId={item.id} logueado convertir />}
           </div>
         )}
       </section>

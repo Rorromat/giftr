@@ -820,7 +820,8 @@ export async function startGroupGiftAction(formData: FormData) {
   const r = await iniciarRegaloGrupal(db, itemId, userId)
   revalidarRegalo(formData)
   // un regalo en el que está solo cuenta para el tope de reservas (ver tomadasEnLista): que sepa por qué no se armó
-  if (!r.ok && r.reason === 'muchas') redirect(`/l/${token}/item/${itemId}?reserva=muchas`)
+  // también el amigo invisible del dueño, que no arma un regalo grupal en su lista (ver iniciarRegaloGrupal)
+  if (!r.ok && (r.reason === 'muchas' || r.reason === 'amigo_invisible')) redirect(`/l/${token}/item/${itemId}?reserva=${r.reason}`)
 }
 
 /** Los amigos que tildó en el formulario ("amigo", uno por casilla). */
@@ -838,7 +839,8 @@ export async function dividirRegaloAction(formData: FormData) {
   const r = await iniciarRegaloGrupal(db, itemId, userId)
   if (r.ok) await invitarARegalo(db, r.giftId, userId, amigosDelForm(formData))
   revalidarRegalo(formData)
-  if (!r.ok && r.reason === 'muchas') redirect(`/l/${token}/item/${itemId}?reserva=muchas`)
+  // también el amigo invisible del dueño, que no arma un regalo grupal en su lista (ver iniciarRegaloGrupal)
+  if (!r.ok && (r.reason === 'muchas' || r.reason === 'amigo_invisible')) redirect(`/l/${token}/item/${itemId}?reserva=${r.reason}`)
 }
 
 /** El que organiza les propone dividirlo a más amigos (desde el regalo). */

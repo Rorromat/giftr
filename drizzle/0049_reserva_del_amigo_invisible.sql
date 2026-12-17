@@ -1,0 +1,1 @@
+ALTER TABLE "claims" ADD COLUMN "anonima" boolean DEFAULT false NOT NULL;
