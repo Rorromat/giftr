@@ -364,7 +364,7 @@ test('el que se suma con el sorteo ya hecho espera al próximo: a los demás no 
   expect([...await cadena(s.db, s.id)].filter(([u]) => u !== s.caro.id).sort()).toEqual(antes)
   expect((await vista(s.db, s.id, s.sofi)).meToca!.persona.nombre).toBe('Rodri')
   // todos ven que Caro entra en el próximo; el que organiza, que tiene que sortear de nuevo
-  expect((await vista(s.db, s.id, s.sofi)).gente.find((g) => g.persona.nombre === 'Caro')).toMatchObject({ estado: 'juega', espera: true, vio: false })
+  expect((await vista(s.db, s.id, s.sofi)).gente.find((g) => g.persona.nombre === 'Caro')).toMatchObject({ estado: 'juega', espera: true, vio: null })
   expect(await vista(s.db, s.id, s.euge)).toMatchObject({ faltaSortearDeNuevo: true, puedeSortearDeNuevo: true, bajas: [] })
 
   // si Caro se arrepiente antes del sorteo, no pasó nada: no es una baja y no hay por qué sortear de nuevo
@@ -414,9 +414,16 @@ test('el que se suma con el sorteo ya hecho espera al próximo: a los demás no 
   expect((await vista(s.db, s.id, s.euge)).preguntasMias).toEqual([])
   expect((await vista(s.db, s.id, s.sofi)).preguntasParaMi).toEqual([])
   expect((await misAmigosInvisibles(s.db, s.sofi.id))[0].preguntasSinContestar).toBe(0)
-  // si el sorteo los vuelve a juntar, siguen donde estaban
+  // si el sorteo los vuelve a juntar, las de antes del sorteo no vuelven: Sofi sabría que le regala el mismo de antes
   await ponerRonda(s.db, s.id, [s.euge, s.sofi, s.rodri, s.juan, s.caro, s.ana])
-  expect((await vista(s.db, s.id, s.euge)).preguntasMias).toEqual([{ id: expect.any(String), texto: '¿Qué talle usás?', respuesta: null }])
+  expect((await vista(s.db, s.id, s.euge)).preguntasMias).toEqual([])
+  expect((await vista(s.db, s.id, s.sofi)).preguntasParaMi).toEqual([])
+  expect((await misAmigosInvisibles(s.db, s.sofi.id))[0].preguntasSinContestar).toBe(0)
+  // las de después del sorteo, sí
+  await verAQuienLeRegalo(s.db, s.id, s.euge.id)
+  expect(await preguntar(s.db, s.id, s.euge.id, '¿Y de color?', pushFalso().enviar)).toBe(true)
+  expect((await vista(s.db, s.id, s.euge)).preguntasMias).toMatchObject([{ texto: '¿Y de color?' }])
+  expect((await vista(s.db, s.id, s.sofi)).preguntasParaMi).toMatchObject([{ texto: '¿Y de color?' }])
   expect((await misAmigosInvisibles(s.db, s.sofi.id))[0].preguntasSinContestar).toBe(1)
 })
 

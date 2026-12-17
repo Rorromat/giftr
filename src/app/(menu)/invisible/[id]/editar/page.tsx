@@ -19,6 +19,8 @@ export default async function EditarAmigoInvisible({ params, searchParams }: {
   if (!session?.userId) redirect('/')
   const v = await amigoInvisibleParaViewer(db, id, session.userId)
   if (!v?.soyOrganizador) notFound()
+  // sorteado y con la fecha pasada ya no se edita (ver sePuedeEditar)
+  if (v.sorteado && v.dias < 0) redirect(`/invisible/${v.id}`)
   const gente = !v.sorteado && v.dias >= 0
   const estan = new Set([...v.gente.map((g) => g.persona.id), ...v.sacados.map((p) => p.id)])
   const [paraInvitar, token] = gente

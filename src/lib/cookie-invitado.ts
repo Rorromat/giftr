@@ -166,3 +166,9 @@ export function renovarCuentas(jar: Frasco) {
   const valor = jar.get(CUENTAS_COOKIE)?.value
   if (valor && leerCuentas(valor).length) jar.set(CUENTAS_COOKIE, valor, OPCIONES_COOKIE_INVITADO)
 }
+
+// La suscripción a los avisos push de este navegador (su endpoint), anotada al activarlos o confirmarlos. Al cerrar sesión
+// se borra la de esa cuenta: si no, en la tablet de la familia le seguían llegando a la pantalla los avisos de Rodri
+// ("🎁 ¿Ya compraste el Termo?") cuando ya la usaba Euge. El navegador sigue suscripto: si vuelve a entrar Rodri (o entra
+// otro y los activa), se vuelve a guardar a su nombre. Sin firma: con ella solo se borra una suscripción de la propia cuenta.
+export const PUSH_COOKIE = 'giftr_push'

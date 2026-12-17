@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
+import { and, eq, gte, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { amigoInvisibleGente, amigosInvisibles, listMembers, lists } from '@/db/schema'
 import type { Db } from '@/db/types'
 import { hoyLocal } from '@/lib/events'
@@ -25,16 +25,25 @@ const duenosSql = (db: Db, listId: string, columna: typeof amigoInvisibleGente.r
  * dejar su nombre a la vista de los demás que regalan.
  */
 export async function esSuAmigoInvisible(db: Db, listId: string, userId: string): Promise<boolean> {
+  return leRegala(db, userId, duenosSql(db, listId, amigoInvisibleGente.regalaA))
+}
+
+/** Lo mismo con una persona en vez de una lista: si userId es hoy el amigo invisible de paraUserId (ver esSuAmigoInvisible). */
+export async function esElAmigoInvisibleDe(db: Db, userId: string, paraUserId: string): Promise<boolean> {
+  return leRegala(db, userId, eq(amigoInvisibleGente.regalaA, paraUserId))
+}
+
+async function leRegala(db: Db, userId: string, aQuien: SQL | undefined): Promise<boolean> {
   const hoy = hoyLocal().toISOString().slice(0, 10)
   const [fila] = await db.select({ uno: sql`1` }).from(amigoInvisibleGente)
     .innerJoin(amigosInvisibles, eq(amigosInvisibles.id, amigoInvisibleGente.amigoInvisibleId))
     .where(and(
       eq(amigoInvisibleGente.userId, userId), eq(amigoInvisibleGente.estado, 'juega'), isNotNull(amigoInvisibleGente.regalaA),
       // y ya lo vio: si no, la pantalla del deseo ("Sos su amigo invisible…") le diría a quién le toca sin tocar "Ver", y el
-      // que organiza no se enteraría de que ya lo sabe. Sin saberlo, lo que reserve ahí es por su cuenta.
+      // que organiza no se enteraría de que ya lo sabe. Sin saberlo, lo que haga ahí es por su cuenta.
       isNotNull(amigoInvisibleGente.vioAt),
       isNotNull(amigosInvisibles.sorteadoAt), gte(amigosInvisibles.fecha, hoy),
-      duenosSql(db, listId, amigoInvisibleGente.regalaA),
+      aQuien,
     ))
     .limit(1)
   return !!fila

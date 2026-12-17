@@ -174,6 +174,11 @@ export async function sorpresasPara(db: Db, para: { userId: string } | { listId:
 export type VistaSorpresa =
   /** sin sesión no se muestra nada: puede ser el que la recibe */
   | { estado: 'sin_sesion' }
+  /**
+   * es para el que mira (o para una lista en común que arma o armó): la misma pantalla de "Es una sorpresa", sin nada de
+   * lo que es. Antes era un 404, y el link en el grupo de WhatsApp le confirmaba que era para él: a cualquier otro le abría.
+   */
+  | { estado: 'oculta' }
   /** el que la armó canceló el regalo */
   | { estado: 'cancelada'; para: ParaSorpresa }
   | {
@@ -211,16 +216,15 @@ async function paraDe(db: Db, list: typeof lists.$inferSelect, viewerId: string)
 }
 
 /**
- * La sorpresa de un link, para quien mira. Null si no existe o si es para él (un 404, como cualquier link que no es nada).
- * Sin sesión, nada de lo que es.
+ * La sorpresa de un link, para quien mira. Null si no existe. Sin sesión, o si es para él, nada de lo que es.
  */
 export async function sorpresaParaViewer(db: Db, token: string, viewer: Viewer): Promise<VistaSorpresa | null> {
   if (!esToken(token)) return null
   const [list] = await db.select().from(lists).where(and(eq(lists.shareToken, token), eq(lists.tipo, 'sorpresa')))
   if (!list) return null
   if (!viewer.userId) return { estado: 'sin_sesion' }
-  // es para él, o para una lista en común que arma (o armó): como un link que no es nada
-  if (viewer.userId === list.paraUserId || (list.paraListId && await esOFueDuenoDeLista(db, list.paraListId, viewer.userId))) return null
+  // es para él, o para una lista en común que arma (o armó)
+  if (viewer.userId === list.paraUserId || (list.paraListId && await esOFueDuenoDeLista(db, list.paraListId, viewer.userId))) return { estado: 'oculta' }
   const yo = { userId: viewer.userId }
   const [para, [item]] = await Promise.all([
     paraDe(db, list, viewer.userId),

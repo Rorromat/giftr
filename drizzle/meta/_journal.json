@@ -351,6 +351,13 @@
       "when": 1797542992615,
       "tag": "0049_reserva_del_amigo_invisible",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797544213833,
+      "tag": "0050_tapar_reservas_del_amigo_invisible",
+      "breakpoints": true
     }
   ]
 }

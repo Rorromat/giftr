@@ -106,8 +106,8 @@ test('EL TEST DE ORO de la sorpresa: el que la recibe no la ve por ningún lado,
   ])
   expect(suyo).not.toContain('Tocadiscos')
   expect(suyo).not.toContain(token)
-  // ni por el link: para él no existe
-  expect(await sorpresaParaViewer(s.db, token, rodri)).toBeNull()
+  // ni por el link: "Es una sorpresa" y nada más (un 404 le confirmaba que era para él)
+  expect(await sorpresaParaViewer(s.db, token, rodri)).toEqual({ estado: 'oculta' })
   expect(await getListForViewer(s.db, token, rodri)).toBeNull()
   expect(await getItemForViewer(s.db, token, itemId, rodri)).toBeNull()
   expect(await regalosDeItem(s.db, itemId, rodri)).toEqual([])
@@ -321,13 +321,13 @@ test('una sorpresa para una lista en común (Bauti): la ven los que le regalan; 
   // los que la arman, nunca: ni en la lista, ni el link, y cuentan como los que la reciben (no reservan, no se suman)
   for (const u of [s.rodri, s.juan]) {
     expect(await sorpresasPara(s.db, { listId: bauti }, u.id)).toEqual([])
-    expect(await sorpresaParaViewer(s.db, r.token, { userId: u.id })).toBeNull()
+    expect(await sorpresaParaViewer(s.db, r.token, { userId: u.id })).toEqual({ estado: 'oculta' })
     expect(await relacionConLista(s.db, sorpresa.id, u.id)).toBe('dueno')
   }
   // y tampoco el que salió de la lista: la armaba
   expect(await salirDeGrupo(s.db, bauti, s.juan.id)).toBe(true)
   expect(await relacionConLista(s.db, sorpresa.id, s.juan.id)).toBe('ex')
-  expect(await sorpresaParaViewer(s.db, r.token, { userId: s.juan.id })).toBeNull()
+  expect(await sorpresaParaViewer(s.db, r.token, { userId: s.juan.id })).toEqual({ estado: 'oculta' })
   expect(await sorpresasPara(s.db, { listId: bauti }, s.juan.id)).toEqual([])
 
   // para quién no se cambia al editarla (no es alguien sin GiftR)

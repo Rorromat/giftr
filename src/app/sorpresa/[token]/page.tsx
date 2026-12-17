@@ -29,7 +29,7 @@ const primerNombre = (n: string) => n.split(' ')[0]
 
 /**
  * Una sorpresa (ver sorpresas.ts): qué le regalan, el regalo grupal para sumarse o dividirlo, y el hilo para coordinar.
- * Solo con sesión, y nunca para quien la recibe (para él, el link no es nada: 404).
+ * Solo con sesión, y nunca para quien la recibe (ve "Es una sorpresa" y nada más, como alguien sin sesión).
  */
 export default async function Sorpresa({ params, searchParams }: {
   params: Promise<{ token: string }>
@@ -52,6 +52,22 @@ export default async function Sorpresa({ params, searchParams }: {
             sea para vos.
           </p>
           <EntrarConGoogle volver={`/sorpresa/${token}`} />
+        </section>
+      </main>
+    )
+  }
+
+  // A quien la recibe, lo mismo que a cualquiera sin sesión, sin "entrá con tu cuenta" (ya entró) ni nada que diga que es
+  // para él: un 404 se lo confirmaba, porque a los demás del grupo el link sí les abría
+  if (s.estado === 'oculta') {
+    return (
+      <main className="flex flex-col gap-4 pb-12 pt-2">
+        <header className="flex min-h-14 items-center justify-center"><LogoSticker /></header>
+        <section className="gr-card flex flex-col gap-3 p-4">
+          <p aria-hidden className="text-4xl">🤫</p>
+          <h1 className="text-xl leading-tight font-semibold">Es una sorpresa</h1>
+          <p className="text-sm leading-snug">Le están armando un regalo a alguien. Lo coordinan los que lo arman.</p>
+          <Link href="/regalos" className="gr-btn gr-btn--sm self-start px-4">Ir a Regalos</Link>
         </section>
       </main>
     )

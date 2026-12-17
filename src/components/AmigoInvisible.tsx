@@ -462,13 +462,15 @@ function QuienesJuegan({ v, paraInvitar, link }: { v: VistaJuego; paraInvitar: P
 /** Los datos del juego: cuándo, hasta cuánto, quién organiza y la temática. */
 export function DatosDelJuego({ v }: { v: VistaJuego }) {
   const regla = leerRegla(v.regla)
+  // sorteado y con la fecha pasada ya no se edita (ver sePuedeEditar)
+  const editable = v.soyOrganizador && !(v.sorteado && v.dias < 0)
   return (
     <div className="flex flex-col gap-3">
       {v.foto && (
         <div className="relative overflow-hidden rounded-gr-lg bg-gr-soft shadow-card">
           {/* eslint-disable-next-line @next/next/no-img-element -- foto subida, ya achicada */}
           <img src={v.foto} alt={`La portada de «${v.nombre}»`} decoding="async" className="aspect-[2/1] w-full object-cover" />
-          {v.soyOrganizador && (
+          {editable && (
             <Link href={`/invisible/${v.id}/editar#portada`} aria-label="Cambiar la foto de portada"
                   className="absolute right-2.5 bottom-2.5 flex size-10 items-center justify-center rounded-full border border-gr-line bg-gr-surface text-gr-ink shadow-card">
               <Icon name="camera" size={18} />
@@ -481,7 +483,7 @@ export function DatosDelJuego({ v }: { v: VistaJuego }) {
           {!v.foto && <TileJuego f={v.fechaEspecial} />}
           <h2 className="gr-title min-w-0 flex-1 [overflow-wrap:anywhere]">{v.nombre}</h2>
           {/* todo se cambia desde ahí: los datos, la regla y, antes del sorteo, quiénes juegan */}
-          {v.soyOrganizador && (
+          {editable && (
             <Link href={`/invisible/${v.id}/editar`} className="gr-btn gr-btn--sm flex-none gap-1.5 px-3.5">
               <Icon name="lapiz" size={16} />Editar
             </Link>
@@ -492,7 +494,7 @@ export function DatosDelJuego({ v }: { v: VistaJuego }) {
           {v.presupuesto ? ` · hasta ${pesos(v.presupuesto)}` : ''} · organiza {v.soyOrganizador ? 'vos' : primerNombre(v.organizador.nombre)}
         </p>
         {/* para que el que organiza sepa que puede ponerle una (se pone en Editar, con lo demás) */}
-        {v.soyOrganizador && !v.foto && (
+        {editable && !v.foto && (
           <Link href={`/invisible/${v.id}/editar#portada`} className="gr-toque flex items-center gap-1.5 self-start text-sm font-semibold text-gr-acento-texto">
             <Icon name="camera" size={16} />Agregar una foto de portada
           </Link>
@@ -555,7 +557,7 @@ export function GenteDelJuego({ v }: { v: VistaJuego }) {
     <section aria-labelledby="gente-titulo" className="flex flex-col gap-2.5">
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="gente-titulo" className="gr-label">{v.sorteado ? `Juegan ${juegan.length}` : `${juegan.length} juegan · ${v.gente.length} invitados`}</h2>
-        {v.sorteado && <span className="text-xs font-semibold text-gr-muted">{juegan.filter((g) => g.vio).length} ya vieron a quién les toca</span>}
+        {v.sorteado && <span className="text-xs font-semibold text-gr-muted">{v.vieron} ya vieron a quién les toca</span>}
         {!v.sorteado && v.soyOrganizador && v.dias >= 0 && (
           <Link href={`/invisible/${v.id}/editar#gente`} className="gr-toque flex-none text-sm font-semibold text-gr-acento-texto">Sumar o sacar</Link>
         )}
@@ -566,7 +568,8 @@ export function GenteDelJuego({ v }: { v: VistaJuego }) {
             <AvatarSticker nombre={g.persona.nombre} foto={g.persona.foto} size={32} />
             <span className="min-w-0 flex-1 truncate text-sm font-semibold">{g.persona.nombre}</span>
             <span className={`flex-none text-[13px] font-semibold ${g.estado === 'juega' && !v.sorteado ? '' : 'text-gr-muted'}`}>
-              {!v.sorteado ? ESTADOS[g.estado] : g.espera ? 'Entra en el próximo sorteo' : g.vio ? 'Ya vio ✓' : 'Todavía no vio'}
+              {/* quién ya vio lo sabe solo el que organiza (ver VistaJuego.gente): los demás ven que juega */}
+              {!v.sorteado ? ESTADOS[g.estado] : g.espera ? 'Entra en el próximo sorteo' : g.vio === null ? 'Juega' : g.vio ? 'Ya vio ✓' : 'Todavía no vio'}
             </span>
           </li>
         ))}

@@ -9,7 +9,7 @@ import { items, lists } from '@/db/schema'
 import { getViewer } from '@/lib/viewer'
 import {
   ANOTADOS_COOKIE, anotadosHoy, anotarCuenta, cuentaAnotada, CUENTAS_COOKIE, firmarInvitado, GUEST_COOKIE, INVITADOS_POR_NAVEGADOR,
-  leerInvitado, NO_SOY_COOKIE, OPCIONES_COOKIE_INVITADO, renovarCuentas, sumarAnotado, sumarNoSoy,
+  leerInvitado, NO_SOY_COOKIE, OPCIONES_COOKIE_INVITADO, PUSH_COOKIE, renovarCuentas, sumarAnotado, sumarNoSoy,
 } from '@/lib/cookie-invitado'
 import { auth, signIn, signOut } from '@/auth'
 import { createItem, archiveItem, borrarDeseo, deseoParaEditar, restoreItem, sumarDeseoSugerido, updateItem } from '@/lib/items'
@@ -623,6 +623,12 @@ export async function salirAction(formData: FormData) {
   const volver = rutaPropia(str(formData, 'volver'))
   const [session, jar] = await Promise.all([auth(), cookies()])
   if (session?.userId) {
+    // los avisos de esta cuenta dejan de llegar a este dispositivo (ver PUSH_COOKIE)
+    const push = jar.get(PUSH_COOKIE)?.value
+    if (push) {
+      await borrarSuscripcion(db, session.userId, push)
+      jar.delete(PUSH_COOKIE)
+    }
     if (await existeUsuario(db, session.userId)) anotarCuenta(jar, session.userId)
     else {
       // la sesión de un usuario que ya no está en la base: la pantalla lo mostraba como el invitado (ver getViewer) y
@@ -1054,7 +1060,15 @@ export async function settleRoundAction(formData: FormData) {
 export async function suscribirAvisosAction(suscripcion: unknown): Promise<boolean> {
   const session = await auth()
   if (!session?.userId) return false
-  return guardarSuscripcion(db, session.userId, suscripcion)
+  const ok = await guardarSuscripcion(db, session.userId, suscripcion)
+  if (ok) await anotarSuscripcion(suscripcion)
+  return ok
+}
+
+/** Anota en este navegador cuál es su suscripción, para soltarla al cerrar sesión (ver PUSH_COOKIE). */
+async function anotarSuscripcion(suscripcion: unknown) {
+  const endpoint = (suscripcion as { endpoint?: unknown } | null)?.endpoint
+  if (typeof endpoint === 'string' && endpoint.length < 1000) (await cookies()).set(PUSH_COOKIE, endpoint, OPCIONES_COOKIE_INVITADO)
 }
 
 /** El cartel de los avisos ya se mostró (o ya los tenía activados): no se vuelve a mostrar. */
@@ -1067,7 +1081,9 @@ export async function avisosPreguntadosAction() {
 export async function confirmarAvisosAction(suscripcion: unknown): Promise<boolean> {
   const session = await auth()
   if (!session?.userId) return false
-  return confirmarSuscripcion(db, session.userId, suscripcion)
+  const ok = await confirmarSuscripcion(db, session.userId, suscripcion)
+  if (ok) await anotarSuscripcion(suscripcion)
+  return ok
 }
 
 export async function desuscribirAvisosAction(endpoint: string) {

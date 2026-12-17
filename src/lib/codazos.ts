@@ -6,6 +6,7 @@ import type { Db } from '@/db/types'
 import type { Viewer } from '@/lib/types'
 import { duenosDeLista, esDuenoSql, esToken } from '@/lib/groups'
 import { guardarAviso, type TipoEnBandeja } from '@/lib/bandeja'
+import { esElAmigoInvisibleDe } from '@/lib/reserva-anonima'
 
 // Codazo: quien regala le pide al dueño que cargue su lista. Le llega como aviso push (si lo activó)
 // y como cartel en Mi lista. No dice nada de reservas: solo quién le dio el codazo.
@@ -212,6 +213,9 @@ export async function probarAviso(db: Db, userId: string, enviar: Enviar = envia
   return { ok: true, llegaron }
 }
 
+/** Quién manda el codazo, cuando es el amigo invisible del dueño (ver mandarCodazo). */
+export const TU_AMIGO_INVISIBLE = 'Tu amigo invisible'
+
 export type CodazoResult =
   | { ok: true; para: string[]; avisados: number }
   | { ok: false; reason: 'no_existe' | 'propio' | 'sin_identidad' | 'ya_mandaste' | 'muchos' }
@@ -244,21 +248,32 @@ export async function mandarCodazo(db: Db, token: string, viewer: Viewer, deNomb
     }).from(codazos).where(and(eq(codazos.listId, list.id), gt(codazos.createdAt, desde)))
     if (todos >= CODAZOS_POR_DIA || (!viewer.userId && invitados >= CODAZOS_DE_INVITADOS_POR_DIA)) return { ok: false, reason: 'muchos' } as const
 
+    // De su amigo invisible, el codazo no dice de quién: llega a la lista vacía desde "Ver su lista" justo después del
+    // sorteo, y "¡Codazo de Rorro!" lo delataba. Por dueño: en una lista en común, al otro le llega con nombre.
+    const anonimos = new Set<string>()
+    for (const d of duenos) {
+      for (const id of viewer.userId ? [viewer.userId] : viewer.cuentas ?? []) {
+        if (await esElAmigoInvisibleDe(t, id, d.id)) anonimos.add(d.id)
+      }
+    }
     await t.insert(codazos).values(duenos.map((d) => ({
-      listId: list.id, paraUserId: d.id, deUserId: viewer.userId ?? null, deGuestId: viewer.userId ? null : viewer.guestId ?? null, deNombre,
+      listId: list.id, paraUserId: d.id, deUserId: viewer.userId ?? null, deGuestId: viewer.userId ? null : viewer.guestId ?? null,
+      deNombre: anonimos.has(d.id) ? TU_AMIGO_INVISIBLE : deNombre,
     })))
-    return { ok: true, list, duenos } as const
+    return { ok: true, list, duenos, anonimos } as const
   })
   if (!r.ok) return r
   // los avisos, ya fuera de la transacción: la lista no queda bloqueada mientras contestan los servicios de push
-  const { list, duenos } = r
+  const { list, duenos, anonimos } = r
   const primer = deNombre.split(' ')[0]
   let avisados = 0
   for (const d of duenos) {
+    const anonimo = anonimos.has(d.id)
     avisados += await avisar(db, d.id, {
-      de: viewer.userId ?? null,
+      // sin de: el aviso llevaría su foto
+      de: anonimo ? null : viewer.userId ?? null,
       tipo: 'codazo',
-      title: `👉 ¡Codazo de ${primer}!`,
+      title: anonimo ? '👉 ¡Codazo de tu amigo invisible!' : `👉 ¡Codazo de ${primer}!`,
       body: list.tipo === 'grupo'
         ? `Quiere saber qué regalarles. Cargá cosas en "${list.nombre ?? 'la lista en común'}".`
         : 'Quiere saber qué regalarte. Cargá lo que querés en tu lista.',

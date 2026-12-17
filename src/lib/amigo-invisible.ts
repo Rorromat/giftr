@@ -161,11 +161,20 @@ export async function invitarAlJuego(db: Db, id: string, organizadorId: string, 
   return j && !yaPaso(j) ? sumarInvitados(db, j, organizadorId, ids, enviar) : 0
 }
 
-/** Cambiar el nombre, la temática, la regla, el presupuesto, la fecha o la foto de portada (también después del sorteo). */
+/**
+ * Cambiar el nombre, la temática, la regla, el presupuesto, la fecha o la foto de portada (también después del sorteo).
+ * Un juego sorteado cuya fecha ya pasó no se edita más: con la fecha pasada cada uno puede pedir saber quién le regaló, y
+ * el que organiza ponía la fecha en hoy, al otro día lo pedía y la volvía a poner en el 24: sabía quién le regalaba antes
+ * que nadie, y sin que nadie se enterara.
+ */
+export function sePuedeEditar(j: Pick<Juego, 'sorteadoAt' | 'fecha'>): boolean {
+  return !(j.sorteadoAt && yaPaso(j))
+}
+
 export async function editarAmigoInvisible(db: Db, id: string, organizadorId: string, datos: DatosJuego): Promise<boolean> {
   const j = await delOrganizador(db, id, organizadorId)
   const d = limpiar(datos)
-  if (!j || !d) return false
+  if (!j || !d || !sePuedeEditar(j)) return false
   await db.update(amigosInvisibles).set(d).where(eq(amigosInvisibles.id, id))
   return true
 }
@@ -599,10 +608,14 @@ export type VistaJuego = {
   miEstado: 'invitado' | 'juega' | 'no_juega'
   sorteado: boolean
   /**
-   * todos (menos los que sacó el que organiza), con cómo están y si ya vieron a quién les toca (nunca a quién). espera:
-   * se sumó con el sorteo ya hecho y entra en el próximo
+   * todos (menos los que sacó el que organiza), con cómo están (nunca a quién le regalan). espera: se sumó con el sorteo
+   * ya hecho y entra en el próximo. vio: si ya vio a quién le toca, solo para el que organiza (para insistirle al que
+   * falta) y de uno mismo; para los demás, null. Si no, a Facu le llegaba una pregunta anónima, o veía "su amigo
+   * invisible" en su lista, cuando solo Rorro había visto: era Rorro.
    */
-  gente: { persona: Persona; estado: 'invitado' | 'juega' | 'no_juega'; vio: boolean; espera: boolean }[]
+  gente: { persona: Persona; estado: 'invitado' | 'juega' | 'no_juega'; vio: boolean | null; espera: boolean }[]
+  /** desde el sorteo, cuántos de los que juegan ya vieron a quién les toca (eso sí lo ven todos) */
+  vieron: number
   /** solo para el que organiza: los que no se tocan */
   /** Lo de "Que no se toquen" (solo para el que organiza): de no le regala a para, y si ambos, para a de tampoco. */
   excluidos: { de: Persona; para: Persona; ambos: boolean }[]
@@ -684,8 +697,10 @@ export async function amigoInvisibleParaViewer(db: Db, id: string, userId: strin
     organizador: gente.get(j.organizadorId)!, soyOrganizador, miEstado: mia.estado, sorteado,
     gente: filas.flatMap((f) => {
       const persona = gente.get(f.userId)
-      return persona ? [{ persona, estado: f.estado as 'invitado' | 'juega' | 'no_juega', vio: !!f.vioAt, espera: f.esperaSorteo }] : []
+      const vio = soyOrganizador || f.userId === userId ? !!f.vioAt : null
+      return persona ? [{ persona, estado: f.estado as 'invitado' | 'juega' | 'no_juega', vio, espera: f.esperaSorteo }] : []
     }),
+    vieron: sorteado ? filas.filter((f) => f.estado === 'juega' && !f.esperaSorteo && f.vioAt).length : 0,
     excluidos: excluidos.flatMap((e) => {
       const [de, para] = [gente.get(e.soloDe === e.b ? e.b : e.a), gente.get(e.soloDe === e.b ? e.a : e.b)]
       return de && para ? [{ de, para, ambos: !e.soloDe }] : []
@@ -700,10 +715,16 @@ export async function amigoInvisibleParaViewer(db: Db, id: string, userId: strin
     meToca: mia.regalaA && mia.vioAt && gente.get(mia.regalaA) ? { persona: gente.get(mia.regalaA)!, token } : null,
     vi: !!mia.vioAt,
     // las mías: las que le hice a quien le regalo ahora; para mí: las de quien me regala ahora (nunca se dice quién)
-    preguntasMias: preguntas.filter((p) => p.deUserId === userId && p.paraUserId === mia.regalaA).map(anon),
-    preguntasParaMi: preguntas.filter((p) => p.paraUserId === userId && p.deUserId === quienMeRegala).map(anon),
+    // las mías, las que le hice a quien le regalo desde el último sorteo: las de antes no las ve el otro (ver preguntasParaMi)
+    preguntasMias: preguntas.filter((p) => p.deUserId === userId && p.paraUserId === mia.regalaA && p.createdAt >= j.sorteadoAt!).map(anon),
+    // Para mí, las de desde el último sorteo, sean de quien sean: si se baja el que me regalaba y se arregla solo, sus
+    // preguntas no desaparecen justo cuando él sale de "Juegan" (sabría que era él). Las de antes de sortear de nuevo, no
+    // vuelven nunca: si volvieran cuando el sorteo nuevo junta al mismo par, sabría que le regala el mismo de antes.
+    preguntasParaMi: preguntas.filter((p) => p.paraUserId === userId && p.createdAt >= j.sorteadoAt!).map(anon),
     puedoRevelar: !!j.sorteadoAt && juego && hoyIso() > j.fecha && !mia.reveladoAt && !!quienMeRegala,
-    meRegalo: mia.reveladoAt && quienMeRegala ? gente.get(quienMeRegala) ?? null : null,
+    // solo con la fecha pasada (ver editarAmigoInvisible): un "Ver quién me regaló" de antes no vale si la fecha volvió a
+    // estar adelante
+    meRegalo: mia.reveladoAt && quienMeRegala && hoyIso() > j.fecha ? gente.get(quienMeRegala) ?? null : null,
     yaLoTengo: !!mia.yaLoTengoAt,
     miTurno: j.sorteadoAt && juego && reglaDe(j.regla)?.id === 'robo'
       ? turnoEnElRobo(id, filas.filter((f) => f.estado === 'juega').map((f) => f.userId), userId) : null,
@@ -832,11 +853,12 @@ export async function misAmigosInvisibles(db: Db, userId: string, hoy = hoyLocal
     // en qué juegos hay alguno que juega sin a quién regalarle (no quién): para decirle al que organiza que sortee de nuevo
     db.selectDistinct({ id: amigoInvisibleGente.amigoInvisibleId }).from(amigoInvisibleGente)
       .where(and(inArray(amigoInvisibleGente.amigoInvisibleId, ids), eq(amigoInvisibleGente.estado, 'juega'), isNull(amigoInvisibleGente.regalaA))),
-    // las de quien me regala ahora: las del que me regalaba antes de sortear de nuevo ya no esperan respuesta
+    // las de desde el último sorteo, como en el juego (ver preguntasParaMi): las de antes de sortear de nuevo ya no esperan
+    // respuesta, y las del que se bajó no se van del contador justo cuando él se va
     db.select({ id: amigoInvisiblePreguntas.amigoInvisibleId, n: sql<number>`count(*)::int` }).from(amigoInvisiblePreguntas)
-      .innerJoin(amigoInvisibleGente, and(eq(amigoInvisibleGente.amigoInvisibleId, amigoInvisiblePreguntas.amigoInvisibleId),
-        eq(amigoInvisibleGente.userId, amigoInvisiblePreguntas.deUserId), eq(amigoInvisibleGente.regalaA, userId)))
-      .where(and(inArray(amigoInvisiblePreguntas.amigoInvisibleId, ids), eq(amigoInvisiblePreguntas.paraUserId, userId), isNull(amigoInvisiblePreguntas.respuesta)))
+      .innerJoin(amigosInvisibles, eq(amigosInvisibles.id, amigoInvisiblePreguntas.amigoInvisibleId))
+      .where(and(inArray(amigoInvisiblePreguntas.amigoInvisibleId, ids), eq(amigoInvisiblePreguntas.paraUserId, userId), isNull(amigoInvisiblePreguntas.respuesta),
+        gte(amigoInvisiblePreguntas.createdAt, amigosInvisibles.sorteadoAt)))
       .groupBy(amigoInvisiblePreguntas.amigoInvisibleId),
     personas(db, [...new Set(filas.flatMap((f) => (f.mia.regalaA && f.mia.vioAt ? [f.mia.regalaA] : [])))]),
   ])

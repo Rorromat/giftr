@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest'
-import { eq } from 'drizzle-orm'
+import { readFileSync } from 'node:fs'
+import { createECDH, randomBytes } from 'node:crypto'
+import { eq, sql } from 'drizzle-orm'
 import { createTestDb } from './helpers'
 import { amigoInvisibleGente, amigosInvisibles, claims, guestIdentities, items, lists, users } from '@/db/schema'
 import type { Db } from '@/db/types'
@@ -8,6 +10,14 @@ import { getItemForViewer, getListForViewer, loadClaimViews } from '@/lib/lists'
 import { historialDeLista, iniciarRegaloGrupal, sumarseARegalo } from '@/lib/regalos'
 import { esSuAmigoInvisible } from '@/lib/reserva-anonima'
 import { hoyLocal } from '@/lib/events'
+import { amigoInvisibleParaViewer, editarAmigoInvisible, misAmigosInvisibles, preguntar, revelarQuienMeRegalo } from '@/lib/amigo-invisible'
+import { codazosSinVer, guardarSuscripcion, mandarCodazo, type Aviso, type Enviar } from '@/lib/codazos'
+
+/** Claves como las de un navegador (ver codazos.test.ts). */
+const CLAVES = (() => {
+  const ecdh = createECDH('prime256v1')
+  return { p256dh: ecdh.generateKeys().toString('base64url'), auth: randomBytes(16).toString('base64url') }
+})()
 
 const enDias = (n: number) => new Date(hoyLocal().getTime() + n * 86400_000).toISOString().slice(0, 10)
 
@@ -145,4 +155,77 @@ test('sin sesión, en un navegador donde entró con su cuenta: también sale an�
   const r = await reserveItem(s.db, s.gorra.id, { guestId: invitado.id, cuentas: [s.rorro.id] })
   expect(r.ok).toBe(true)
   expect(await reservasQueVe(s.db, s.sofi.id, s.gorra.id)).toMatchObject([{ claimerNombre: null, delAmigoInvisible: true }])
+})
+
+test('quién ya vio a quién le toca: el que organiza y uno mismo; los demás, cuántos', async () => {
+  const s = await setup()
+  await s.sortear([[s.rorro.id, s.facu.id], [s.sofi.id, s.rorro.id], [s.facu.id, s.sofi.id]])
+  await s.db.update(amigoInvisibleGente).set({ vioAt: null }).where(eq(amigoInvisibleGente.userId, s.sofi.id))
+  const deSofi = (await amigoInvisibleParaViewer(s.db, s.juego.id, s.sofi.id))!
+  expect(deSofi.vieron).toBe(2)
+  expect(Object.fromEntries(deSofi.gente.map((g) => [g.persona.nombre, g.vio]))).toEqual({ Facu: null, Rorro: null, Sofi: false })
+  // Facu organiza: lo ve, para insistirle a Sofi
+  const deFacu = (await amigoInvisibleParaViewer(s.db, s.juego.id, s.facu.id))!
+  expect(Object.fromEntries(deFacu.gente.map((g) => [g.persona.nombre, g.vio]))).toEqual({ Facu: true, Rorro: true, Sofi: false })
+})
+
+test('sorteado y con la fecha pasada no se edita: el que organiza no se adelanta a saber quién le regala', async () => {
+  const s = await setup()
+  await s.sortear([[s.rorro.id, s.facu.id], [s.sofi.id, s.rorro.id], [s.facu.id, s.sofi.id]])
+  await s.db.update(amigosInvisibles).set({ fecha: enDias(-1) }).where(eq(amigosInvisibles.id, s.juego.id))
+  expect(await revelarQuienMeRegalo(s.db, s.juego.id, s.facu.id)).toBe(true)
+  expect((await amigoInvisibleParaViewer(s.db, s.juego.id, s.facu.id))!.meRegalo?.nombre).toBe('Rorro')
+  // volver a ponerla adelante no se puede
+  expect(await editarAmigoInvisible(s.db, s.juego.id, s.facu.id, { nombre: 'Familia', fecha: enDias(10) })).toBe(false)
+  // y si la fecha volviera a estar adelante (datos de antes), lo revelado no se muestra hasta que pase
+  await s.db.update(amigosInvisibles).set({ fecha: enDias(10) }).where(eq(amigosInvisibles.id, s.juego.id))
+  expect((await amigoInvisibleParaViewer(s.db, s.juego.id, s.facu.id))!.meRegalo).toBeNull()
+  // sin sortear, una fecha que pasó se puede mover (se olvidaron de sortear)
+  await s.db.update(amigosInvisibles).set({ sorteadoAt: null, fecha: enDias(-1) }).where(eq(amigosInvisibles.id, s.juego.id))
+  expect(await editarAmigoInvisible(s.db, s.juego.id, s.facu.id, { nombre: 'Familia', fecha: enDias(10) })).toBe(true)
+})
+
+test('si se baja el que me regalaba, sus preguntas no desaparecen (sabría que era él)', async () => {
+  const s = await setup()
+  await s.sortear([[s.rorro.id, s.facu.id], [s.sofi.id, s.rorro.id], [s.facu.id, s.sofi.id]])
+  expect(await preguntar(s.db, s.juego.id, s.rorro.id, '¿Talle?', async () => 201)).toBe(true)
+  // Rorro se baja y se arregla solo: a Facu ahora le regala Sofi
+  await s.db.update(amigoInvisibleGente).set({ estado: 'no_juega', regalaA: null, salioAt: new Date() }).where(eq(amigoInvisibleGente.userId, s.rorro.id))
+  await s.db.update(amigoInvisibleGente).set({ regalaA: s.facu.id }).where(eq(amigoInvisibleGente.userId, s.sofi.id))
+  expect((await amigoInvisibleParaViewer(s.db, s.juego.id, s.facu.id))!.preguntasParaMi).toMatchObject([{ texto: '¿Talle?' }])
+  expect((await misAmigosInvisibles(s.db, s.facu.id)).find((j) => j.id === s.juego.id)?.preguntasSinContestar).toBe(1)
+  // sorteado de nuevo, las de antes ya no (se fueron para todos a la vez)
+  await s.db.update(amigosInvisibles).set({ sorteadoAt: new Date(Date.now() + 1000) }).where(eq(amigosInvisibles.id, s.juego.id))
+  expect((await amigoInvisibleParaViewer(s.db, s.juego.id, s.facu.id))!.preguntasParaMi).toEqual([])
+  expect((await misAmigosInvisibles(s.db, s.facu.id)).find((j) => j.id === s.juego.id)?.preguntasSinContestar).toBe(0)
+})
+
+test('el codazo del amigo invisible no dice de quién es', async () => {
+  const s = await setup()
+  await s.sortear([[s.rorro.id, s.facu.id], [s.sofi.id, s.rorro.id], [s.facu.id, s.sofi.id]])
+  await guardarSuscripcion(s.db, s.facu.id, { endpoint: 'https://fcm.googleapis.com/fcm/send/facu', keys: CLAVES })
+  const avisos: Aviso[] = []
+  const enviar: Enviar = async (_, aviso) => { avisos.push(aviso); return 201 }
+  expect(await mandarCodazo(s.db, 'tok-facu', { userId: s.rorro.id }, 'Rorro', enviar)).toMatchObject({ ok: true })
+  expect(await mandarCodazo(s.db, 'tok-facu', { userId: s.sofi.id }, 'Sofi', enviar)).toMatchObject({ ok: true })
+  expect(avisos.map((a) => a.title)).toEqual(['👉 ¡Codazo de tu amigo invisible!', '👉 ¡Codazo de Sofi!'])
+  expect(JSON.stringify(avisos[0])).not.toContain(s.rorro.id)
+  expect((await codazosSinVer(s.db, s.facu.id)).map((c) => c.deNombre).sort()).toEqual(['Sofi', 'Tu amigo invisible'])
+})
+
+test('la migración tapa las reservas que el amigo invisible hizo antes de que existiera la marca', async () => {
+  const s = await setup()
+  const antes = await reserveItem(s.db, s.termo.id, { userId: s.rorro.id })
+  await new Promise((r) => setTimeout(r, 5))
+  await s.sortear([[s.rorro.id, s.facu.id], [s.sofi.id, s.rorro.id], [s.facu.id, s.sofi.id]])
+  await new Promise((r) => setTimeout(r, 5))
+  const despues = await reserveItem(s.db, s.libro.id, { userId: s.rorro.id })
+  const deSofi = await reserveItem(s.db, s.gorra.id, { userId: s.sofi.id })
+  if (!antes.ok || !despues.ok || !deSofi.ok) throw new Error('no reservó')
+  // como quedaron las hechas antes del cambio: todas con nombre
+  await s.db.update(claims).set({ anonima: false })
+  await s.db.execute(sql.raw(readFileSync('drizzle/0050_tapar_reservas_del_amigo_invisible.sql', 'utf8')))
+  const anonimas = Object.fromEntries((await s.db.select().from(claims)).map((c) => [c.id, c.anonima]))
+  // la de antes del sorteo sigue con nombre; la de Sofi (que no le regala a Facu), también
+  expect(anonimas).toEqual({ [antes.claimId]: false, [despues.claimId]: true, [deSofi.claimId]: false })
 })
