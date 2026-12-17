@@ -11,6 +11,7 @@ import { guardarSuscripcion, type Aviso, type Enviar } from '@/lib/codazos'
 import {
   amigoInvisibleParaViewer, asignar, borrarAmigoInvisible, cambiarExcluidos, cambiarGenteDelJuego, crearAmigoInvisible, editarAmigoInvisible, invitarAlJuego,
   estadoDeJuegos, marcarYaLoTengo, misAmigosInvisibles, preguntar, tambienTeToco, responderJuego, responderPregunta, revelarQuienMeRegalo, sortear, verAQuienLeRegalo,
+  seDeduce,
 } from '@/lib/amigo-invisible'
 import { guardarRegla, leerRegla, loQueTeToca, reglaDe, turnoEnElRobo } from '@/lib/reglas-invisible'
 import { diaEn, especialesQueVienen, proximaEspecial } from '@/lib/fechas-especiales'
@@ -91,6 +92,25 @@ test('el sorteo: nadie se regala a sí mismo, cada uno recibe de uno solo, y los
   // con 3, siempre un círculo; sin forma posible, null
   expect(asignar(['a', 'b'], [['a', 'b']])).toBeNull()
   expect(asignar(['a', 'b', 'c'], [...ambos('a', 'b'), ...ambos('b', 'c')])).toBeNull()
+})
+
+test('juegos chicos: si alguno sabría quién le regala con solo ver a quién le toca, se avisa (seDeduce)', () => {
+  // con 3 hay dos rondas: el que ve a quién le toca sabe quién le regala
+  expect(seDeduce(['a', 'b', 'c'], [])).toBe(true)
+  // con 4 ya no: a "a" le pueden regalar los otros tres (también al que le regala él)
+  expect(seDeduce(['a', 'b', 'c', 'd'], [])).toBe(false)
+  // dos parejas que no se tocan: antes, sin regalarse entre dos, se deducía todo; ahora quedan dos candidatos
+  expect(seDeduce(['a', 'b', 'c', 'd'], [...ambos('a', 'b'), ...ambos('c', 'd')])).toBe(false)
+  expect(seDeduce(['a', 'b', 'c', 'd', 'e', 'f'], [...ambos('a', 'b'), ...ambos('c', 'd'), ...ambos('e', 'f')])).toBe(false)
+  // a "a" solo le puede regalar "b": lo sabe cualquiera
+  expect(seDeduce(['a', 'b', 'c', 'd', 'e'], [['c', 'a'], ['d', 'a'], ['e', 'a']])).toBe(true)
+  // dos que se regalan entre sí pueden salir (con 4, sin reglas)
+  let entreDos = 0
+  for (let i = 0; i < 300; i++) {
+    const m = asignar(['a', 'b', 'c', 'd'], [])!
+    if (m.get(m.get('a')!) === 'a') entreDos++
+  }
+  expect(entreDos).toBeGreaterThan(0)
 })
 
 test('el sorteo, para un solo lado: a "a" nunca le toca "b", pero a "b" sí le puede tocar "a"', () => {
@@ -194,7 +214,11 @@ test('Editar, antes del sorteo: sacar, dejar volver e invitar a sus amigos, todo
 
   // ya sorteado, sacar a uno le cambia a otro a quién le regala: eso se hace desde el juego, que lo explica
   for (const u of [s.sofi, s.rodri]) expect(await responderJuego(s.db, s.id, u.id, true)).toBe(true)
-  expect(await sortear(s.db, s.id, s.euge.id, s.enviar)).toEqual({ ok: true })
+  // con 3, cada uno sabría quién le regala: se avisa antes (la pantalla) y el sorteo lo frena hasta "Sortear igual"
+  expect((await amigoInvisibleParaViewer(s.db, s.id, s.euge.id))!.seDeduciria).toBe(true)
+  expect((await amigoInvisibleParaViewer(s.db, s.id, s.sofi.id))!.seDeduciria).toBe(false) // solo el que organiza
+  expect(await sortear(s.db, s.id, s.euge.id, s.enviar)).toEqual({ ok: false, reason: 'deducible' })
+  expect(await sortear(s.db, s.id, s.euge.id, s.enviar, undefined, true)).toEqual({ ok: true })
   expect(await cambiarGenteDelJuego(s.db, s.id, s.euge.id, { sacar: [s.sofi.id], volver: [caro.id], invitar: [] })).toBe(false)
   expect(await gente()).toContainEqual(['Sofi', 'juega'])
   expect(await sacados()).toEqual(['Caro'])
@@ -358,7 +382,7 @@ test('que no se toquen, pocos para sortear, el que no contestó queda afuera, y 
     .toEqual(['Euge-Sofi', 'Rodri-Sofi'])
   expect((await amigoInvisibleParaViewer(s.db, s.id, s.sofi.id))!.excluidos).toEqual([]) // eso lo ve el que organiza
   // Sofi no se toca con Euge ni con Rodri: Sofi y Juan se regalan entre ellos, y Euge y Rodri también
-  expect(await sortear(s.db, s.id, s.euge.id, s.enviar)).toEqual({ ok: true })
+  expect(await sortear(s.db, s.id, s.euge.id, s.enviar, undefined, true)).toEqual({ ok: true })
   expect((await amigoInvisibleParaViewer(s.db, s.id, caro.id))!.miEstado).toBe('no_juega')
   expect(await verAQuienLeRegalo(s.db, s.id, caro.id)).toBe(false)
   for (const u of [s.euge, s.sofi, s.rodri, s.juan]) await verAQuienLeRegalo(s.db, s.id, u.id)
@@ -401,7 +425,7 @@ test('para un solo lado: a Sofi no le toca Juan (a Juan Sofi sí), y sumarle el 
   // en el sorteo: con 4 (Euge, Sofi, Rodri, Juan) y Sofi sin poder regalarle a Rodri ni a Juan, a Sofi le toca Euge
   expect(await cambiar(s.sofi, s.juan, true, true)).toBe(true)
   expect(await cambiar(s.sofi, s.rodri, true, true)).toBe(true)
-  expect(await sortear(s.db, s.id, s.euge.id, s.enviar)).toEqual({ ok: true })
+  expect(await sortear(s.db, s.id, s.euge.id, s.enviar, undefined, true)).toEqual({ ok: true })
   await verAQuienLeRegalo(s.db, s.id, s.sofi.id)
   expect((await amigoInvisibleParaViewer(s.db, s.id, s.sofi.id))!.meToca!.persona.id).toBe(s.euge.id)
 })

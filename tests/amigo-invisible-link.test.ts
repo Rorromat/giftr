@@ -62,7 +62,7 @@ async function ponerRonda(db: Db, id: string, ronda: U[]) {
 /** Se suman por el link, se sortea, queda la ronda pedida y cada uno ya vio a quién le regala. */
 async function sorteado(s: Awaited<ReturnType<typeof setup>>, ronda: U[]) {
   for (const u of ronda) if (u.id !== s.euge.id) await unirsePorLink(s.db, s.token, u.id, pushFalso().enviar)
-  expect(await sortear(s.db, s.id, s.euge.id, pushFalso().enviar)).toEqual({ ok: true })
+  expect(await sortear(s.db, s.id, s.euge.id, pushFalso().enviar, undefined, true)).toEqual({ ok: true })
   await ponerRonda(s.db, s.id, ronda)
   for (const u of ronda) await verAQuienLeRegalo(s.db, s.id, u.id)
 }
@@ -284,7 +284,7 @@ test('si el hueco no se puede arreglar (no se tocan), al que le regalaba no se l
   expect((await cadena(s.db, s.id)).get(s.euge.id)).toBe(s.sofi.id)
   expect(await cambiarExcluidos(s.db, s.id, s.euge.id, s.sofi.id, s.ana.id, false)).toBe(true)
   const otra = pushFalso()
-  expect(await sortear(s.db, s.id, s.euge.id, otra.enviar)).toEqual({ ok: true })
+  expect(await sortear(s.db, s.id, s.euge.id, otra.enviar, undefined, true)).toEqual({ ok: true })
   // les llega a todos los que juegan, y solo a ellos
   expect(titulos(otra.enviados)).toEqual([s.euge, s.sofi, s.ana].map((u) => [u.id, '🔄 Se sorteó de nuevo "Oficina"']).sort())
   expect(otra.enviados[0].aviso.body).toBe('Puede haber cambiado a quién le regalás: entrá a ver (solo lo sabés vos).')
@@ -336,7 +336,7 @@ test('tampoco se arregla solo si se regalaban entre ellos; y sacar a alguien dej
   // el que se bajó puede volver (las altas siguen abiertas): espera el sorteo que viene, y con tres ya se puede
   expect((await vista(s.db, s.id, s.ana)).puedoSumarme).toBe(true)
   expect(await responderJuego(s.db, s.id, s.ana.id, true, pushFalso().enviar)).toBe(true)
-  expect(await sortear(s.db, s.id, s.euge.id, pushFalso().enviar)).toEqual({ ok: true })
+  expect(await sortear(s.db, s.id, s.euge.id, pushFalso().enviar, undefined, true)).toEqual({ ok: true })
   expect([...(await cadena(s.db, s.id)).values()].sort()).toEqual([s.euge.id, s.juan.id, s.ana.id].sort())
 })
 
@@ -439,7 +439,9 @@ test('si al bajarse uno quedan dos, no se arregla solo: se sabrían quién le re
   expect(await sortear(s.db, s.id, s.euge.id, pushFalso().enviar)).toEqual({ ok: false, reason: 'pocos' })
   // se suma Juan por el link y ya son tres
   expect(await unirsePorLink(s.db, s.token, s.juan.id, pushFalso().enviar)).toMatchObject({ ok: true, tarde: true })
-  expect(await sortear(s.db, s.id, s.euge.id, pushFalso().enviar)).toEqual({ ok: true })
+  // con tres se puede, pero se avisa que alguno sabría quién le regala: lo confirma el que organiza
+  expect(await sortear(s.db, s.id, s.euge.id, pushFalso().enviar)).toEqual({ ok: false, reason: 'deducible' })
+  expect(await sortear(s.db, s.id, s.euge.id, pushFalso().enviar, undefined, true)).toEqual({ ok: true })
 })
 
 test('pasada la fecha de los regalos ya no se baja nadie ni se sortea de nuevo', async () => {

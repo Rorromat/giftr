@@ -160,7 +160,7 @@ test('exportar el amigo invisible: a quién le regala, sí; quién le regala a �
   if (!r.ok) throw new Error('no se armó el juego')
   const [{ token }] = await db.select({ token: amigosInvisibles.inviteToken }).from(amigosInvisibles).where(eq(amigosInvisibles.id, r.id))
   for (const u of [z, bruno]) expect((await unirsePorLink(db, token!, u.id)).ok).toBe(true)
-  expect(await sortear(db, r.id, ana.id)).toEqual({ ok: true })
+  expect(await sortear(db, r.id, ana.id, undefined, undefined, true)).toEqual({ ok: true })
   const filas = await db.select().from(amigoInvisibleGente).where(eq(amigoInvisibleGente.amigoInvisibleId, r.id))
   const nombre = (id: string) => [z, ana, bruno].find((u) => u.id === id)!.nombre
   const leRegala = nombre(filas.find((f) => f.userId === z.id)!.regalaA!)
@@ -347,7 +347,7 @@ test('borrar con amigos invisibles: sin sortear se cancela con aviso; ya sortead
   const portada = (await guardarFotoDeseo(db, z.id, Buffer.from('los reyes')))!
   await db.update(amigosInvisibles).set({ fotoUrl: portada }).where(eq(amigosInvisibles.id, sorteado))
   // con el envío de mentira: el de verdad saldría a la red y borraría las suscripciones que no existen
-  expect(await sortear(db, sorteado, z.id, enviar)).toEqual({ ok: true })
+  expect(await sortear(db, sorteado, z.id, enviar, undefined, true)).toEqual({ ok: true })
   const deAna = await juego(ana.id, 'Oficina', otros.slice(1).map((u) => u.id).concat(z.id))
   expect(await sortear(db, deAna, ana.id, enviar)).toEqual({ ok: true })
   const antes = await db.select().from(amigoInvisibleGente).where(eq(amigoInvisibleGente.amigoInvisibleId, sorteado))

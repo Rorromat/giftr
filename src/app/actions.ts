@@ -1427,7 +1427,8 @@ export async function cambiarExcluidosAction(formData: FormData) {
 export async function sortearAction(formData: FormData) {
   const userId = await usuarioRegalador()
   const id = str(formData, 'id') ?? ''
-  const r = await sortear(db, id, userId)
+  // "Sortear igual": el que organiza ya vio el aviso de que alguno se daría cuenta de quién le regala (ver seDeduce)
+  const r = await sortear(db, id, userId, undefined, undefined, str(formData, 'igual') === '1')
   revalidarJuego(id)
   redirect(r.ok ? rutaJuego(id) : `${rutaJuego(id)}?sorteo=${r.reason}#sortear`)
 }

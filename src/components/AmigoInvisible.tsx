@@ -2,11 +2,12 @@ import Link from 'next/link'
 import {
   borrarAmigoInvisibleAction, cambiarExcluidosAction, cambiarLinkDelJuegoAction, cerrarAltasAction, crearAmigoInvisibleAction,
   dejarVolverAlJuegoAction, editarAmigoInvisibleAction, invitarAlJuegoAction, preguntarAction, responderJuegoAction, responderPreguntaAction,
-  revelarQuienMeRegaloAction, sacarDelJuegoAction, sortearAction, verAQuienLeRegaloAction, yaLoTengoAction,
+  revelarQuienMeRegaloAction, sacarDelJuegoAction, verAQuienLeRegaloAction, yaLoTengoAction,
 } from '@/app/actions'
 import { BotonEnviar } from '@/components/BotonEnviar'
 import { CampoPrecio } from '@/components/CamposDeseo'
 import { Confirmar } from '@/components/Confirmar'
+import { ConfirmarSorteo } from '@/components/ConfirmarSorteo'
 import { CopyLinkButton } from '@/components/CopyLinkButton'
 import { ElegirAmigos } from '@/components/Dividir'
 import { ElegirFechaDelJuego } from '@/components/ElegirFechaDelJuego'
@@ -734,6 +735,8 @@ export function Organizar({ v, sorteo, excluirError }: { v: VistaJuego; sorteo?:
   if (!v.soyOrganizador || (v.sorteado && !v.puedeSortearDeNuevo)) return null
   const juegan = v.gente.filter((g) => g.estado === 'juega').map((g) => g.persona)
   const faltan = v.gente.filter((g) => g.estado === 'invitado').length
+  // alguno sabría quién le regala con solo ver a quién le toca (ver seDeduce): lo dice antes, o el sorteo lo frenó
+  const deducible = v.seDeduciria || sorteo === 'deducible'
   return (
     <section aria-labelledby="organizar-titulo" className="flex flex-col gap-4">
       <h2 id="organizar-titulo" className="gr-label">{v.sorteado ? 'Sortear de nuevo' : 'Lo organizás vos'}</h2>
@@ -808,49 +811,51 @@ export function Organizar({ v, sorteo, excluirError }: { v: VistaJuego; sorteo?:
             Con los que no se tocan no hay forma de sortear: sacá alguno de la lista de arriba.
           </p>
         )}
+        {/* antes de sortear (o si el sorteo lo frenó): alguno sabría quién le regala con solo ver a quién le toca (ver
+            seDeduce). Se puede igual: una familia de 3 juega sabiéndolo */}
+        {deducible && juegan.length >= MIN_JUGADORES && (
+          <p role={sorteo === 'deducible' ? 'alert' : undefined} className="rounded-gr-md bg-gr-soft px-4 py-3 text-sm leading-snug font-medium">
+            <b>Ojo: así no es tan secreto.</b> Con {juegan.length} jugando{v.excluidos.length ? ' y los que no se tocan' : ''}, alguno
+            se daría cuenta de quién le regala apenas vea a quién le toca. Para que sea sorpresa, sumá a alguien
+            más{v.excluidos.length ? ' o sacá alguno de los que no se tocan' : ''}. Si igual quieren jugar así, podés sortear.
+          </p>
+        )}
         {juegan.length < MIN_JUGADORES ? (
           <p className="text-[13px] leading-snug text-gr-muted">
             {v.sorteado
               ? `Quedaron ${juegan.length} jugando y hacen falta al menos ${MIN_JUGADORES} (con vos): sumá a alguien más para sortear de nuevo.`
               : `Cuando jueguen al menos ${MIN_JUGADORES} (con vos), vas a poder sortear. Ahora juegan ${juegan.length}.`}
           </p>
-        ) : v.sorteado ? (
-          // antes de hacerlo, lo que pasa: les cambia a todos, también al que ya compró para quien le había tocado
-          <details className="group flex flex-col">
-            <summary className={`${v.faltaSortearDeNuevo ? 'gr-btn-primary' : 'gr-btn'} h-14 w-full cursor-pointer list-none text-[17px] [&::-webkit-details-marker]:hidden`}>
-              Volver a sortear
-            </summary>
-            <form action={sortearAction} className="mt-2 flex flex-col gap-2.5 rounded-gr-md border border-gr-line bg-gr-surface p-3.5">
-              <input type="hidden" name="id" value={v.id} />
-              <p className="text-[13px] leading-snug font-medium">
-                {!v.faltaSortearDeNuevo && 'No hace falta: el sorteo de ahora sigue valiendo. Si igual querés mezclar todo: '}
-                {faltan > 0 && `${faltan === 1 ? 'Uno no contestó y queda afuera' : `${faltan} no contestaron y quedan afuera`}. `}
-                Se sortea todo de nuevo entre los {juegan.length} que juegan ahora: a todos les puede cambiar a quién le regalan, también
-                a los que ya lo vieron.
-              </p>
-              <p className="text-[13px] leading-snug font-medium">
-                Ojo con lo que ya se compró: si alguien ya reservó o compró un regalo para quien le había tocado, le puede quedar para
-                otra persona. Avisales antes. A cada uno le llega el aviso para que mire de nuevo.
-              </p>
-              <BotonEnviar pendiente="Sorteando…" className="gr-btn-primary gr-btn--sm w-full">Sí, sortear de nuevo</BotonEnviar>
-            </form>
-          </details>
         ) : (
-          // el botón abre la explicación y el de verdad está adentro (como Confirmar)
-          <details className="group flex flex-col">
-            <summary className="gr-btn-primary h-14 w-full cursor-pointer list-none text-[17px] [&::-webkit-details-marker]:hidden">
-              Sortear entre los {juegan.length} que juegan
-            </summary>
-            <form action={sortearAction} className="mt-2 flex flex-col gap-2.5 rounded-gr-md border border-gr-line bg-gr-surface p-3.5">
-              <input type="hidden" name="id" value={v.id} />
-              <p className="text-[13px] leading-snug font-medium">
+          // el botón abre la confirmación en un cartel en el medio de la pantalla (ver ConfirmarSorteo): antes se abría
+          // abajo y, al final de la pantalla, no se veía
+          <ConfirmarSorteo id={v.id} igual={deducible} primario={!v.sorteado || v.faltaSortearDeNuevo}
+                           abrir={v.sorteado ? 'Volver a sortear' : `Sortear entre los ${juegan.length} que juegan`}
+                           titulo={v.sorteado ? '¿Sortear de nuevo?' : `¿Sortear entre los ${juegan.length}?`}
+                           boton={v.sorteado ? (deducible ? 'Sí, sortear de nuevo igual' : 'Sí, sortear de nuevo') : (deducible ? 'Sortear igual' : 'Sortear ahora')}>
+            {deducible && <p className="font-semibold text-gr-ink">Así no es tan secreto: alguno se daría cuenta de quién le regala.</p>}
+            {v.sorteado ? (
+              <>
+                {/* antes de hacerlo, lo que pasa: les cambia a todos, también al que ya compró para quien le había tocado */}
+                <p>
+                  {!v.faltaSortearDeNuevo && 'No hace falta: el sorteo de ahora sigue valiendo. Si igual querés mezclar todo: '}
+                  {faltan > 0 && `${faltan === 1 ? 'Uno no contestó y queda afuera' : `${faltan} no contestaron y quedan afuera`}. `}
+                  Se sortea todo de nuevo entre los {juegan.length} que juegan ahora: a todos les puede cambiar a quién le regalan,
+                  también a los que ya lo vieron.
+                </p>
+                <p>
+                  Ojo con lo que ya se compró: si alguien ya reservó o compró un regalo para quien le había tocado, le puede quedar
+                  para otra persona. Avisales antes. A cada uno le llega el aviso para que mire de nuevo.
+                </p>
+              </>
+            ) : (
+              <p>
                 {faltan > 0 && `${faltan === 1 ? 'Uno no contestó y queda afuera' : `${faltan} no contestaron y quedan afuera`}. `}
                 A cada uno le llega el aviso y ve solo a quién le regala. Si después alguien se baja o se suma, vas a poder sortear
                 de nuevo.
               </p>
-              <BotonEnviar pendiente="Sorteando…" className="gr-btn-primary gr-btn--sm w-full">Sortear ahora</BotonEnviar>
-            </form>
-          </details>
+            )}
+          </ConfirmarSorteo>
         )}
       </div>
     </section>

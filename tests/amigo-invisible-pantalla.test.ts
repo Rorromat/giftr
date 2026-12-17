@@ -2,6 +2,8 @@ import { expect, test, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createTestDb } from './helpers'
 import type { Db } from '@/db/types'
+import { and, eq } from 'drizzle-orm'
+import { amigoInvisibleGente } from '@/db/schema'
 import { upsertUserFromGoogle } from '@/lib/users'
 import { hoyLocal } from '@/lib/events'
 import { guardarFotoDeseo } from '@/lib/fotos-deseo'
@@ -150,7 +152,7 @@ test('Editar, antes del sorteo: los datos y quiénes juegan (sacar, que vuelva, 
 
   // ya sorteado, quiénes juegan se cambia desde el juego (que explica qué pasa): Editar lo dice
   await unirsePorLink(h.db, s.token, s.caro.id)
-  await sortear(h.db, s.id, s.euge.id, async () => 201)
+  await sortear(h.db, s.id, s.euge.id, async () => 201, undefined, true)
   const sorteado = await editar(s.id)
   expect(sorteado).not.toContain('name="sacar"')
   expect(sorteado).toContain('Ya se sorteó: para sumar o sacar a alguien')
@@ -163,8 +165,16 @@ test('si alguien se suma después del sorteo, el que organiza lo ve y "Volver a 
   await unirsePorLink(h.db, s.token, s.sofi.id)
   await unirsePorLink(h.db, s.token, s.rodri.id)
   h.session = { userId: s.euge.id }
-  expect(await juego(s.id)).toContain('Si después alguien se baja o se suma, vas a poder sortear')
-  await sortear(h.db, s.id, s.euge.id, async () => 201)
+  const antes = await juego(s.id)
+  expect(antes).toContain('Si después alguien se baja o se suma, vas a poder sortear')
+  // con tres, alguno sabría quién le regala: se avisa antes, y el sorteo se confirma en un cartel (no abajo, que no se ve)
+  expect(antes).toContain('Ojo: así no es tan secreto.')
+  expect(antes).toContain('Con 3 jugando, alguno se daría cuenta de quién le regala')
+  expect(antes).toContain('<dialog')
+  expect(antes).toContain('Sortear igual')
+  expect(antes).toContain('name="igual" value="1"')
+  expect(antes).not.toContain('Sortear entre los 3 que juegan</summary>')
+  await sortear(h.db, s.id, s.euge.id, async () => 201, undefined, true)
   // recién sorteado y sin cambios: no hay nada que sortear de nuevo
   expect(await juego(s.id)).not.toContain('Volver a sortear')
 
@@ -177,6 +187,9 @@ test('si alguien se suma después del sorteo, el que organiza lo ve y "Volver a 
   expect(org).toContain('a todos les puede cambiar a quién le regalan')
   expect(org).toContain('si alguien ya reservó o compró un regalo para quien le había tocado, le puede quedar para')
   expect(org).toContain('Sí, sortear de nuevo')
+  // con Caro ya son cuatro: nadie lo deduce, no hay aviso
+  expect(org).not.toContain('Ojo: así no es tan secreto.')
+  expect(org).not.toContain('name="igual"')
 
   // la que se sumó tarde no ve un "te tocó": espera, y lo sabe
   h.session = { userId: s.caro.id }
@@ -196,8 +209,13 @@ test('si alguien se suma después del sorteo, el que organiza lo ve y "Volver a 
 test('si alguien se baja después del sorteo, el que organiza ve si se arregló solo o si hay que sortear de nuevo', async () => {
   const s = await setup()
   for (const u of [s.sofi, s.rodri, s.caro]) await unirsePorLink(h.db, s.token, u.id)
-  await sortear(h.db, s.id, s.euge.id, async () => 201)
-  // con cuatro el sorteo es una sola ronda: se baja Caro y se arregla solo
+  expect(await sortear(h.db, s.id, s.euge.id, async () => 201)).toEqual({ ok: true })
+  // una sola ronda de cuatro (también pueden salir dos parejas): se baja Caro y se arregla solo
+  const ronda = [s.euge, s.sofi, s.rodri, s.caro]
+  for (const [i, u] of ronda.entries()) {
+    await h.db.update(amigoInvisibleGente).set({ regalaA: ronda[(i + 1) % 4].id })
+      .where(and(eq(amigoInvisibleGente.amigoInvisibleId, s.id), eq(amigoInvisibleGente.userId, u.id)))
+  }
   await responderJuego(h.db, s.id, s.caro.id, false, async () => 201)
   h.session = { userId: s.euge.id }
   const arreglado = await juego(s.id)
@@ -232,7 +250,7 @@ test('en Regalos, armar un amigo invisible está arriba y dice para qué sirve',
 test('a quién le regalás llega tapado cada vez (borroso, con "Revelar"), y las preguntas no dicen su nombre', async () => {
   const s = await setup()
   for (const u of [s.sofi, s.rodri]) await unirsePorLink(h.db, s.token, u.id)
-  await sortear(h.db, s.id, s.euge.id, async () => 201)
+  await sortear(h.db, s.id, s.euge.id, async () => 201, undefined, true)
   await verAQuienLeRegalo(h.db, s.id, s.euge.id)
   const v = (await amigoInvisibleParaViewer(h.db, s.id, s.euge.id))!
   const nombre = v.meToca!.persona.nombre

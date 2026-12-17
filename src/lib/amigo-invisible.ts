@@ -512,13 +512,13 @@ function mezclar<T>(xs: T[], azar: (n: number) => number): T[] {
 
 /**
  * El sorteo: a cada uno, alguien que no es él ni alguien a quien no le puede regalar (noLeRegalan: [de, para]; los que
- * no se tocan van para los dos lados), y cada uno recibe de uno solo. Primero busca uno sin parejas que se regalen entre
- * sí (A a B y B a A); si no hay, cualquiera. Null si no hay forma.
+ * no se tocan van para los dos lados), y cada uno recibe de uno solo. Dos que se regalan entre sí (A a B y B a A) valen.
+ * Null si no hay forma.
  */
 export function asignar(ids: string[], noLeRegalan: [string, string][], azar: (n: number) => number = randomInt): Map<string, string> | null {
   const prohibido = new Set(noLeRegalan.map(([de, para]) => `${de}|${para}`))
   const puede = (de: string, para: string) => de !== para && !prohibido.has(`${de}|${para}`)
-  const intentar = (sinParejas: boolean) => {
+  const intentar = () => {
     const orden = mezclar(ids, azar)
     const asignado = new Map<string, string>()
     const usados = new Set<string>()
@@ -526,7 +526,7 @@ export function asignar(ids: string[], noLeRegalan: [string, string][], azar: (n
       if (i === orden.length) return true
       const de = orden[i]
       for (const para of mezclar(ids, azar)) {
-        if (usados.has(para) || !puede(de, para) || (sinParejas && asignado.get(para) === de)) continue
+        if (usados.has(para) || !puede(de, para)) continue
         asignado.set(de, para)
         usados.add(para)
         if (paso(i + 1)) return true
@@ -537,10 +537,86 @@ export function asignar(ids: string[], noLeRegalan: [string, string][], azar: (n
     }
     return paso(0) ? asignado : null
   }
-  return intentar(ids.length > 3) ?? intentar(false)
+  // Dos que se regalan entre sí valen: antes, con más de 3, no salían nunca, y en un juego de 4 el que sabía a quién le
+  // regalaba descartaba a ese de los que le podían regalar a él (ver seDeduce).
+  return intentar()
 }
 
-export type Sorteo = { ok: true } | { ok: false; reason: 'no_permitido' | 'pocos' | 'imposible' }
+/**
+ * Si con estos que juegan y los que no se tocan alguno, con solo ver a quién le toca, sabría quién le regala a él: de
+ * todos los sorteos posibles en los que le toca ese, en todos le regala el mismo. Pasa siempre con 3 (hay dos rondas, y
+ * cada una se deduce de un paso) y con parejas que no se tocan en juegos chicos. Se mira sobre todos los sorteos posibles
+ * (lo que sabe el que juega: quiénes juegan y, en una familia, qué parejas no se tocan), no sobre el que salió: sortear
+ * de nuevo hasta que salga uno "seguro" también diría algo.
+ *
+ * Para cada "de → le toca": un emparejamiento completo del resto (los que regalan, sin "de"; los que reciben, sin "le
+ * toca"); quién puede regalarle a "de" en alguno es el que tiene "de" en ese emparejamiento, más los que llegan a "de"
+ * por un ciclo alternante (los de la misma componente fuerte). Con 40 son unos milisegundos.
+ */
+export function seDeduce(ids: string[], noLeRegalan: [string, string][]): boolean {
+  const n = ids.length
+  const prohibido = new Set(noLeRegalan.map(([de, para]) => `${de}|${para}`))
+  const puede = (a: number, b: number) => a !== b && !prohibido.has(`${ids[a]}|${ids[b]}`)
+  for (let p = 0; p < n; p++) {
+    for (let t = 0; t < n; t++) {
+      if (!puede(p, t)) continue
+      const filas = [...Array(n).keys()].filter((i) => i !== p)
+      const libres = (c: number) => c !== t
+      // Kuhn: columna -> fila
+      const dueno = new Array<number>(n).fill(-1)
+      const aumentar = (f: number, visto: boolean[]): boolean => {
+        for (let c = 0; c < n; c++) {
+          if (!libres(c) || visto[c] || !puede(f, c)) continue
+          visto[c] = true
+          if (dueno[c] < 0 || aumentar(dueno[c], visto)) { dueno[c] = f; return true }
+        }
+        return false
+      }
+      if (!filas.every((f) => aumentar(f, new Array<boolean>(n).fill(false)))) continue // ese "le toca" no puede salir
+      const columnaDe = new Array<number>(n).fill(-1)
+      for (let c = 0; c < n; c++) if (dueno[c] >= 0) columnaDe[dueno[c]] = c
+      // arcos entre columnas: la fila de c podría pasar a c2, dejando c libre
+      const arcos: number[][] = [...Array(n)].map(() => [])
+      for (const f of filas) for (let c2 = 0; c2 < n; c2++) if (libres(c2) && c2 !== columnaDe[f] && puede(f, c2)) arcos[columnaDe[f]].push(c2)
+      const comp = componentes(n, arcos)
+      const candidatos = filas.filter((f) => puede(f, p) && (dueno[p] === f || comp[columnaDe[f]] === comp[p]))
+      if (candidatos.length < 2) return true
+    }
+  }
+  return false
+}
+
+/** Componentes fuertemente conexas (Tarjan, sin recursión honda: n es chico). */
+function componentes(n: number, arcos: number[][]): number[] {
+  const indice = new Array<number>(n).fill(-1)
+  const bajo = new Array<number>(n).fill(0)
+  const comp = new Array<number>(n).fill(-1)
+  const pila: number[] = []
+  const enPila = new Array<boolean>(n).fill(false)
+  let i = 0
+  let k = 0
+  const visitar = (v: number) => {
+    indice[v] = bajo[v] = i++
+    pila.push(v)
+    enPila[v] = true
+    for (const w of arcos[v]) {
+      if (indice[w] < 0) { visitar(w); bajo[v] = Math.min(bajo[v], bajo[w]) }
+      else if (enPila[w]) bajo[v] = Math.min(bajo[v], indice[w])
+    }
+    if (bajo[v] === indice[v]) {
+      let w: number
+      do { w = pila.pop()!; enPila[w] = false; comp[w] = k } while (w !== v)
+      k++
+    }
+  }
+  for (let v = 0; v < n; v++) if (indice[v] < 0) visitar(v)
+  return comp
+}
+
+export type Sorteo = { ok: true } | { ok: false; reason: 'no_permitido' | 'pocos' | 'imposible' | 'deducible' }
+
+/** Hasta cuántos que juegan la pantalla avisa antes de sortear si se deduciría (ver seDeduce); con más, lo dice el sorteo. */
+const AVISA_DEDUCIBLE_HASTA = 12
 
 /**
  * El que organiza sortea entre los que juegan (los que no contestaron quedan afuera): a cada uno le llega el aviso y
@@ -548,7 +624,9 @@ export type Sorteo = { ok: true } | { ok: false; reason: 'no_permitido' | 'pocos
  * hayCambios) y la fecha no pasó: se sortea todo otra vez entre los que juegan ahora, a todos les puede cambiar a quién
  * le regalan y cada uno tiene que mirar de nuevo. Si no alcanza la gente o no hay forma, no se toca nada.
  */
-export async function sortear(db: Db, id: string, organizadorId: string, enviar?: Enviar, azar?: (n: number) => number): Promise<Sorteo> {
+export async function sortear(
+  db: Db, id: string, organizadorId: string, enviar?: Enviar, azar?: (n: number) => number, igual = false,
+): Promise<Sorteo> {
   if (!esUuid(id)) return { ok: false, reason: 'no_permitido' }
   const r = await db.transaction(async (tx): Promise<Sorteo & { juegan?: string[]; nombre?: string; otraVez?: boolean }> => {
     const t = tx as unknown as Db
@@ -560,7 +638,10 @@ export async function sortear(db: Db, id: string, organizadorId: string, enviar?
     if (otraVez && (yaPaso(j) || !hayCambios(filas))) return { ok: false, reason: 'no_permitido' }
     const juegan = filas.filter((f) => f.estado === 'juega').map((f) => f.userId)
     if (juegan.length < MIN_JUGADORES) return { ok: false, reason: 'pocos' }
-    const asignado = asignar(juegan, await noLeRegalan(t, id), azar)
+    const prohibidos = await noLeRegalan(t, id)
+    // alguno sabría quién le regala con solo ver a quién le toca: se sortea si el que organiza dice "Sortear igual"
+    if (!igual && seDeduce(juegan, prohibidos)) return { ok: false, reason: 'deducible' }
+    const asignado = asignar(juegan, prohibidos, azar)
     if (!asignado) return { ok: false, reason: 'imposible' }
     // lo del sorteo anterior ya no vale para nadie: ni a quién, ni que lo vio, ni que ya tenía el regalo
     if (otraVez) {
@@ -616,6 +697,11 @@ export type VistaJuego = {
   gente: { persona: Persona; estado: 'invitado' | 'juega' | 'no_juega'; vio: boolean | null; espera: boolean }[]
   /** desde el sorteo, cuántos de los que juegan ya vieron a quién les toca (eso sí lo ven todos) */
   vieron: number
+  /**
+   * solo para el que organiza, cuando puede sortear (y juegan hasta 12): con estos y los que no se tocan, alguno sabría
+   * quién le regala con solo ver a quién le toca (ver seDeduce). Se le avisa antes, y el botón es "Sortear igual".
+   */
+  seDeduciria: boolean
   /** solo para el que organiza: los que no se tocan */
   /** Lo de "Que no se toquen" (solo para el que organiza): de no le regala a para, y si ambos, para a de tampoco. */
   excluidos: { de: Persona; para: Persona; ambos: boolean }[]
@@ -673,7 +759,10 @@ export async function amigoInvisibleParaViewer(db: Db, id: string, userId: strin
   const soyOrganizador = j.organizadorId === userId
   const juego = mia.estado === 'juega'
   const quienMeRegala = j.sorteadoAt && juego ? filas.find((f) => f.regalaA === userId)?.userId : undefined
-  const [excluidos, preguntas, token] = await Promise.all([
+  const jueganAhora = filas.filter((f) => f.estado === 'juega').map((f) => f.userId)
+  const puedeSortear = soyOrganizador && jueganAhora.length >= MIN_JUGADORES && jueganAhora.length <= AVISA_DEDUCIBLE_HASTA &&
+    (!j.sorteadoAt || (hayCambios(todas) && !yaPaso(j)))
+  const [excluidos, preguntas, token, seDeduciria] = await Promise.all([
     soyOrganizador
       ? db.select().from(amigoInvisibleExcluidos).where(eq(amigoInvisibleExcluidos.amigoInvisibleId, id))
       : [],
@@ -683,6 +772,7 @@ export async function amigoInvisibleParaViewer(db: Db, id: string, userId: strin
     mia.regalaA && mia.vioAt
       ? db.select({ token: lists.shareToken }).from(lists).where(eq(lists.ownerId, mia.regalaA)).then((r) => r[0]?.token ?? null)
       : null,
+    puedeSortear ? noLeRegalan(db, id).then((p) => seDeduce(jueganAhora, p)) : false,
   ])
   const hoy = hoyLocal()
   const fechaD = new Date(`${j.fecha}T00:00:00Z`)
@@ -701,6 +791,7 @@ export async function amigoInvisibleParaViewer(db: Db, id: string, userId: strin
       return persona ? [{ persona, estado: f.estado as 'invitado' | 'juega' | 'no_juega', vio, espera: f.esperaSorteo }] : []
     }),
     vieron: sorteado ? filas.filter((f) => f.estado === 'juega' && !f.esperaSorteo && f.vioAt).length : 0,
+    seDeduciria,
     excluidos: excluidos.flatMap((e) => {
       const [de, para] = [gente.get(e.soloDe === e.b ? e.b : e.a), gente.get(e.soloDe === e.b ? e.a : e.b)]
       return de && para ? [{ de, para, ambos: !e.soloDe }] : []
