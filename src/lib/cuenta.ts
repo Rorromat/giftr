@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { and, asc, desc, eq, exists, inArray, isNotNull, isNull, ne, notExists, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import {
-  amigoInvisibleExcluidos, amigoInvisibleGente, amigoInvisiblePreguntas, amigosInvisibles, amistades, avisos, claims, codazos, comments,
+  amigoInvisibleExcluidos, amigoInvisibleGente, amigoInvisiblePreguntas, amigosInvisibles, amistades, avisos, busquedasPorMail, claims, codazos, comments,
   fotosDeseo, fotosPerfil, groupGiftMembers, groupGifts, groupGiftSacados, guestIdentities, idDeFotoDeseo, invitacionesRegalo, items,
   listasDeInvitado, listFollows, listMembers, lists, notifications, pedidosAfuera, pushSubs, recordatoriosEnviados, users,
 } from '@/db/schema'
@@ -613,6 +613,7 @@ export async function borrarCuenta(db: Db, userId: string, enviar?: Enviar): Pro
     await t.delete(amistades).where(or(eq(amistades.deUserId, userId), eq(amistades.paraUserId, userId)))
     await t.delete(listFollows).where(eq(listFollows.userId, userId))
     await t.delete(pushSubs).where(eq(pushSubs.userId, userId))
+    await t.delete(busquedasPorMail).where(eq(busquedasPorMail.userId, userId))
     await t.delete(pedidosAfuera).where(eq(pedidosAfuera.userId, userId))
     await t.delete(recordatoriosEnviados).where(eq(recordatoriosEnviados.userId, userId))
     await t.delete(fotosPerfil).where(eq(fotosPerfil.userId, userId))

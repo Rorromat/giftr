@@ -29,6 +29,9 @@ function secreto(): string {
 const hmac = (mensaje: string) => createHmac('sha256', secreto()).update(mensaje).digest('base64url')
 const firma = (guestId: string) => hmac(`giftr_guest:${guestId}`)
 
+/** La huella de un mail (ver busquedasPorMail): la misma para el mismo mail, y sin el secreto no se saca el mail. */
+export const huellaDeMail = (email: string) => hmac(`giftr_mail:${email}`)
+
 const igualesSinFiltrarTiempo = (a: string, b: string) => {
   const x = Buffer.from(a)
   const y = Buffer.from(b)

@@ -3,7 +3,7 @@ import { createECDH, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { eq, sql } from 'drizzle-orm'
 import { createTestDb, seguir } from './helpers'
-import { amistades, listFollows, lists, users } from '@/db/schema'
+import { amistades, busquedasPorMail, listFollows, lists, users } from '@/db/schema'
 import type { Db } from '@/db/types'
 import { upsertUserFromGoogle } from '@/lib/users'
 import { guardarSuscripcion, type Aviso, type Enviar } from '@/lib/codazos'
@@ -11,7 +11,7 @@ import { miGente } from '@/lib/gente'
 import { cambiarLinkParaRegalar } from '@/lib/lists'
 import { noSugerir, sumarNoSugerir } from '@/lib/no-sugerir'
 import {
-  aceptarLinkDeAmigo, asegurarUsuario, buscarGente, buscarPorMail, buscarPorUsuario, cambiarUsuario, cancelarSolicitud, cuantasRecibidas, dejarDeSerAmigos,
+  aceptarLinkDeAmigo, anotarBusquedaPorMail, asegurarUsuario, BUSQUEDAS_POR_MAIL_POR_DIA, buscarGente, buscarPorMail, buscarPorUsuario, cambiarUsuario, cancelarSolicitud, cuantasRecibidas, dejarDeSerAmigos,
   miAmigoToken, misAmigos, normalizarUsuario, pedirAmistad, pedirAmistadPorMail, reclamarSolicitudesPorMail, relacionCon,
   responderSolicitud, SOLICITUDES_POR_DIA, solicitudesEnviadas, solicitudesRecibidas, sugerenciasDeAmigos, USUARIO, usuarioDelNombre,
 } from '@/lib/amigos'
@@ -256,7 +256,25 @@ describe('por mail', () => {
     expect(await db.select().from(amistades)).toEqual([])
   })
 
-  test('buscar por una parte del nombre, del @usuario o del mail: sin tildes, y nunca el mail ni por el dominio', async () => {
+  test('buscar mails enteros tiene tope por día (dicen si tienen cuenta); el mismo no cuenta dos veces, y el mail no se guarda', async () => {
+    const db = await createTestDb()
+    const euge = await usuario(db, 'Euge')
+    const sofi = await usuario(db, 'Sofi')
+    for (let i = 0; i < BUSQUEDAS_POR_MAIL_POR_DIA; i++) expect(await anotarBusquedaPorMail(db, euge.id, `alguien${i}@mail.com`)).toBe(true)
+    expect(await anotarBusquedaPorMail(db, euge.id, 'uno.mas@mail.com')).toBe(false)
+    // volver a la misma búsqueda (después de mandarle la solicitud) sí
+    expect(await anotarBusquedaPorMail(db, euge.id, 'alguien3@mail.com')).toBe(true)
+    // el tope es de cada uno
+    expect(await anotarBusquedaPorMail(db, sofi.id, 'uno.mas@mail.com')).toBe(true)
+    // lo guardado no es el mail
+    expect(JSON.stringify(await db.select().from(busquedasPorMail))).not.toContain('mail.com')
+    // pasadas las 24 horas, se libera
+    await db.update(busquedasPorMail).set({ createdAt: new Date(Date.now() - 25 * 3600_000) })
+    expect(await anotarBusquedaPorMail(db, euge.id, 'uno.mas@mail.com')).toBe(true)
+    expect(await db.select().from(busquedasPorMail).where(eq(busquedasPorMail.userId, euge.id))).toHaveLength(1)
+  })
+
+  test('buscar por una parte del nombre o del @usuario, sin tildes; por una parte del mail, no (se sacaba el mail de a una letra)', async () => {
     const db = await createTestDb()
     const rodrigo = await usuario(db, 'Rodrigo Mateus', 'RorroMateus@gmail.com')
     const ana = await usuario(db, 'Ana Mateus', 'ana.m@gmail.com')
@@ -264,14 +282,17 @@ describe('por mail', () => {
     await cambiarUsuario(db, rodrigo.id, 'rodri_10')
     await cambiarUsuario(db, tomas.id, 'tomi')
     const ids = async (q: string) => (await buscarGente(db, q)).map((p) => p.id)
-    expect(await ids('rorro')).toEqual([rodrigo.id])
+    expect(await ids('rodri')).toEqual([rodrigo.id])
+    // "rorro" estaba solo en su mail: ya no lo trae, ni con el principio del mail
+    expect(await ids('rorro')).toEqual([])
+    expect(await ids('rorromateus@gm')).toEqual([])
+    expect(await ids('tramos')).toEqual([])
     expect(await ids('MATEUS')).toEqual([ana.id, rodrigo.id])
     expect(await ids('mateus ana')).toEqual([ana.id])
     expect(await ids('tomas')).toEqual([tomas.id])
     expect(await ids('TOMÁS ram')).toEqual([tomas.id])
     expect(await ids('@rodri_1')).toEqual([rodrigo.id])
-    expect(await ids('rorromateus@gm')).toEqual([rodrigo.id])
-    // el dominio no cuenta (si no, "gmail" traería a todos), y _ o % no son comodines
+    // _ o % no son comodines
     expect(await ids('gmail')).toEqual([])
     expect(await ids('d_i')).toEqual([])
     expect(await ids('i_1')).toEqual([rodrigo.id])
@@ -284,7 +305,7 @@ describe('por mail', () => {
     await cambiarUsuario(db, tomi2.id, 'tomi2')
     expect(await ids('tomi')).toEqual([tomas.id, tomi2.id])
     // lo que se ve: foto, nombre y @usuario (el mail no)
-    expect(await buscarGente(db, 'rorro')).toEqual([{ id: rodrigo.id, nombre: 'Rodrigo Mateus', usuario: 'rodri_10', foto: null }])
+    expect(await buscarGente(db, 'rodrigo')).toEqual([{ id: rodrigo.id, nombre: 'Rodrigo Mateus', usuario: 'rodri_10', foto: null }])
     expect(await buscarGente(db, 'a', 50)).toEqual([])
   })
 

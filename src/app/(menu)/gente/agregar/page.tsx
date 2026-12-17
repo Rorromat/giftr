@@ -4,7 +4,7 @@ import { auth } from '@/auth'
 import { db } from '@/db'
 import { pedirAmistadAction } from '@/app/actions'
 import {
-  asegurarUsuario, buscarGente, buscarPorMail, MINIMO_BUSQUEDA, miAmigoToken, normalizarEmail, palabrasDeBusqueda, relacionCon,
+  anotarBusquedaPorMail, asegurarUsuario, BUSQUEDAS_POR_MAIL_POR_DIA, buscarGente, buscarPorMail, MINIMO_BUSQUEDA, miAmigoToken, normalizarEmail, palabrasDeBusqueda, relacionCon,
   type Persona, type Relacion,
 } from '@/lib/amigos'
 import { AvisoAmigo, InvitarAmigos, mensajeDeInvitacion, PersonaFila } from '@/components/Amigos'
@@ -63,8 +63,8 @@ function Encontrados({ gente, volver }: { gente: { p: Persona; relacion: Relacio
 }
 
 /**
- * Agregar un amigo: se busca por una parte de su nombre, su @usuario o su mail (ver buscarGente), o por su mail entero
- * (buscarPorMail), y antes de mandarle nada se ve quién es (foto, nombre y @usuario). Si nadie entró a GiftR con ese mail, se lo invita por WhatsApp con el link de amigo (al entrar ya quedan
+ * Agregar un amigo: se busca por una parte de su nombre o su @usuario (ver buscarGente), o por su mail entero
+ * (buscarPorMail, con tope por día: ver anotarBusquedaPorMail), y antes de mandarle nada se ve quién es (foto, nombre y @usuario). Si nadie entró a GiftR con ese mail, se lo invita por WhatsApp con el link de amigo (al entrar ya quedan
  * amigos); o se le deja la solicitud esperando a ese mail (no sale ningún mail: la ve cuando entre, ver
  * pedirAmistadPorMail). Abajo, el mismo link de amigo para invitar.
  */
@@ -76,8 +76,10 @@ export default async function AgregarAmigo({ searchParams }: { searchParams: Pro
   const q = typeof escrito === 'string' ? escrito.trim().slice(0, 254) : ''
   const email = normalizarEmail(q)
   const corto = !email && !palabrasDeBusqueda(q)
+  // pasado el tope no se busca: ni "está" ni "todavía no está en GiftR"
+  const muchas = !!email && !(await anotarBusquedaPorMail(db, yo, email))
   const [encontrados, miUsuario, token] = await Promise.all([
-    email ? buscarPorMail(db, email) : corto ? [] : buscarGente(db, q), asegurarUsuario(db, yo), miAmigoToken(db, yo),
+    email ? (muchas ? [] : buscarPorMail(db, email)) : corto ? [] : buscarGente(db, q), asegurarUsuario(db, yo), miAmigoToken(db, yo),
   ])
   const gente = await Promise.all(encontrados.map(async (p) => ({ p, relacion: await relacionCon(db, yo, p.id) })))
   const volver = `/gente/agregar?q=${encodeURIComponent(q)}`
@@ -85,7 +87,7 @@ export default async function AgregarAmigo({ searchParams }: { searchParams: Pro
   // se la dejó a un mail sin cuenta: se le dice lo que pasa de verdad (no le llega un mail)
   const esperando = !!email && !encontrados.length && amigo === 'enviada'
   // la invitación ya está arriba (nadie con ese mail): abajo no se repite
-  const invitaArriba = !!email && !encontrados.length && (!amigo || esperando)
+  const invitaArriba = !!email && !encontrados.length && !muchas && (!amigo || esperando)
 
   return (
     <Seccion className="flex flex-col gap-5 pb-36 pt-2">
@@ -115,7 +117,13 @@ export default async function AgregarAmigo({ searchParams }: { searchParams: Pro
 
       {/* con lo que se encontró, también después de mandar una: se ve en qué quedó cada uno */}
       {q && gente.length > 0 && <Encontrados gente={gente} volver={volver} />}
-      {q && !gente.length && !amigo && (
+      {muchas && (
+        <p role="status" className="gr-empty px-4 py-5 text-center text-sm">
+          Ya buscaste {BUSQUEDAS_POR_MAIL_POR_DIA} mails hoy: para cuidar los mails de todos, mañana podés seguir. Mientras,
+          buscalo por su nombre o @usuario, o mandale tu link de amigo.
+        </p>
+      )}
+      {q && !gente.length && !amigo && !muchas && (
         email ? (
           <section className="gr-card flex flex-col gap-3 p-4">
             <div className="flex items-center gap-3">
@@ -138,8 +146,8 @@ export default async function AgregarAmigo({ searchParams }: { searchParams: Pro
           </section>
         ) : (
           <p className="gr-empty px-4 py-5 text-center text-sm">
-            {corto ? `Escribí al menos ${MINIMO_BUSQUEDA} letras de su nombre, @usuario o mail.`
-              : <>No encontramos a nadie con <span className="font-semibold [overflow-wrap:anywhere]">«{q}»</span>. Fijate cómo lo escribió, o invitalo con tu link de amigo.</>}
+            {corto ? `Escribí al menos ${MINIMO_BUSQUEDA} letras de su nombre o @usuario, o su mail entero.`
+              : <>No encontramos a nadie con <span className="font-semibold [overflow-wrap:anywhere]">«{q}»</span>. Fijate cómo lo escribió, probá con su mail entero, o invitalo con tu link de amigo.</>}
           </p>
         )
       )}

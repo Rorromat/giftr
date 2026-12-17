@@ -503,7 +503,7 @@ test('borrar conoce todas las columnas que apuntan a una cuenta: si aparece una 
   expect(fks.map((f) => `${f.tabla}.${f.columna}`).sort()).toEqual([
     'amigo_invisible_excluidos.a', 'amigo_invisible_excluidos.b', 'amigo_invisible_gente.regala_a', 'amigo_invisible_gente.user_id',
     'amigo_invisible_preguntas.de_user_id', 'amigo_invisible_preguntas.para_user_id', 'amigos_invisibles.organizador_id',
-    'amistades.de_user_id', 'amistades.para_user_id', 'avisos.de_user_id', 'avisos.user_id', 'claims.claimer_user_id',
+    'amistades.de_user_id', 'amistades.para_user_id', 'avisos.de_user_id', 'avisos.user_id', 'busquedas_por_mail.user_id', 'claims.claimer_user_id',
     'codazos.de_user_id', 'codazos.para_user_id', 'comments.author_user_id', 'fotos_deseo.user_id', 'fotos_perfil.user_id',
     'group_gift_members.user_id', 'group_gift_sacados.user_id', 'group_gifts.organizer_user_id', 'guest_identities.promoted_to_user_id',
     'invitaciones_regalo.de_user_id', 'invitaciones_regalo.para_user_id', 'list_follows.user_id', 'list_members.user_id',

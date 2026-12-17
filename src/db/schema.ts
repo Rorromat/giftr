@@ -125,9 +125,9 @@ export const lists = pgTable('lists', {
   fotoUrl: text('foto_url'),
   // "Solo con cuenta se ve quién reservó": quien entra sin cuenta (un invitado, con el nombre que quiera) ve qué está
   // ocupado pero no por quién (ver veQuienReservo). Sin esto, la dueña abría su link en una ventana privada, se anotaba como
-  // "Tía" y veía todo. Apagada por defecto en la columna (las listas de antes siguen como estaban); las nuevas nacen con
-  // ella prendida, puesta a mano donde se crean (upsertUser, asegurarListaPropia, crearGrupo).
-  nombresSoloConCuenta: boolean('nombres_solo_con_cuenta').notNull().default(false),
+  // "Tía" y veía todo. Prendida por defecto. Las listas de antes de que existiera (que nacieron apagadas sin que nadie lo
+  // eligiera) se prendieron después (0051); las que alguien apagó a mano siguen apagadas.
+  nombresSoloConCuenta: boolean('nombres_solo_con_cuenta').notNull().default(true),
   // De qué evento ya cerró "¿Qué te regalaron?" (la fecha de ese cumple): marcó lo que recibió o tocó "Ahora no", y la
   // tarjeta no vuelve hasta el evento que viene (ver post-evento.ts). Vacío: nunca la cerró.
   postEventoHecho: date('post_evento_hecho'),
@@ -420,6 +420,15 @@ export const amistades = pgTable('amistades', {
   index('amistades_de_user_id_created_at_idx').on(t.deUserId, t.createdAt),
   index('amistades_para_email_idx').on(t.paraEmail).where(sql`${t.paraUserId} is null`),
 ])
+
+// Los mails enteros que alguien buscó en Agregar amigo, en las últimas 24 horas, para el tope (ver anotarBusquedaPorMail):
+// buscar un mail dice si tiene cuenta, y sin tope se podía probar una lista entera de mails. No se guarda el mail: su
+// huella (un HMAC con el secreto de las sesiones), que alcanza para no contar dos veces el mismo.
+export const busquedasPorMail = pgTable('busquedas_por_mail', {
+  userId: uuid('user_id').notNull().references(() => users.id),
+  huella: text('huella').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.userId, t.huella] })])
 
 // Codazos: alguien que regala le pide a un dueño que cargue su lista. Uno por persona y lista cada 24 h.
 export const codazos = pgTable('codazos', {

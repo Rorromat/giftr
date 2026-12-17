@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { eq } from 'drizzle-orm'
+import { readFileSync } from 'node:fs'
+import { eq, sql } from 'drizzle-orm'
 import { createTestDb, seedOwnerAndGiver } from './helpers'
 import type { Db } from '@/db/types'
 import { comments, items, lists, users } from '@/db/schema'
@@ -150,7 +151,7 @@ test('con cuenta se ve todo como siempre; y el dueño, nada, como siempre', asyn
   expect(await getListForViewer(s.db, 'tok-euge', { ...s.tia, cuentas: [s.owner.id] })).toMatchObject({ role: 'anonimo', motivo: 'otra_cuenta' })
 })
 
-test('con la opción apagada (las listas de antes), el invitado ve los nombres como hasta ahora', async () => {
+test('con la opción apagada a mano, el invitado ve los nombres', async () => {
   const s = await preparar()
   await guardarNombresSoloConCuenta(s.db, s.list.id, s.owner.id, false)
   const vista = await getListForViewer(s.db, 'tok-euge', s.tia)
@@ -220,11 +221,11 @@ test('la vista previa al compartir (las imágenes OG) sigue sin decir nada de re
   }
 })
 
-test('apagada en las listas que ya existían, prendida en las que se crean ahora', async () => {
+test('prendida en todas: las que se crean, las que no lo dicen y las de antes de que existiera (0051)', async () => {
   const db = await createTestDb()
-  // una fila de antes: sin decir nada, queda apagada (el valor por defecto de la columna)
+  // sin decir nada, queda prendida (el valor por defecto de la columna)
   const { list, owner } = await seedOwnerAndGiver(db)
-  expect(await nombresSoloConCuenta(db, list.id)).toBe(false)
+  expect(await nombresSoloConCuenta(db, list.id)).toBe(true)
 
   // la lista personal de una cuenta nueva
   const ana = await upsertUserFromGoogle(db, { googleId: 'g-ana', email: 'ana@test.com', nombre: 'Ana' })
@@ -241,6 +242,20 @@ test('apagada en las listas que ya existían, prendida en las que se crean ahora
   await guardarNombresSoloConCuenta(db, deAna.id, ana.id, false)
   await upsertUserFromGoogle(db, { googleId: 'g-ana', email: 'ana@test.com', nombre: 'Ana' })
   expect(await nombresSoloConCuenta(db, deAna.id)).toBe(false)
+
+  // 0051: las de antes del ajuste nacieron apagadas sin que nadie lo eligiera y se prenden; la que Ana apagó a mano, no
+  await db.update(lists).set({ nombresSoloConCuenta: false, createdAt: new Date('2026-10-01T12:00:00Z') }).where(eq(lists.id, list.id))
+  const [caro] = await db.insert(users).values({ googleId: 'g-caro', nombre: 'Caro', email: 'caro@test.com' }).returning()
+  // el día que salió el ajuste, con el código de antes todavía andando
+  const [deCaro] = await db.insert(lists)
+    .values({ ownerId: caro.id, shareToken: 'tok-caro', nombresSoloConCuenta: false, createdAt: new Date('2026-11-11T20:00:00Z') })
+    .returning({ id: lists.id })
+  const viejas = [list, deCaro]
+  for (const paso of readFileSync('drizzle/0051_solo_con_cuenta_por_defecto.sql', 'utf8').split('--> statement-breakpoint')) {
+    await db.execute(sql.raw(paso))
+  }
+  for (const v of viejas) expect(await nombresSoloConCuenta(db, v.id)).toBe(true)
+  expect(await nombresSoloConCuenta(db, deAna.id)).toBe(false)
 })
 
 test('el ajuste lo cambia solo un dueño de la lista: la personal desde Mi lista, la lista en común con su id', async () => {
@@ -249,6 +264,7 @@ test('el ajuste lo cambia solo un dueño de la lista: la personal desde Mi lista
   const { list, owner, giver } = await seedOwnerAndGiver(db)
   const casa = await crearGrupo(db, owner.id, { nombre: 'Casa' })
   await guardarNombresSoloConCuenta(db, casa, owner.id, false)
+  await guardarNombresSoloConCuenta(db, list.id, owner.id, false)
 
   expect(await guardarNombresSoloConCuenta(db, list.id, giver.id, true)).toBe(false)
   expect(await guardarNombresSoloConCuenta(db, 'no-es-un-id', owner.id, true)).toBe(false)

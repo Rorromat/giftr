@@ -358,6 +358,20 @@
       "when": 1797544213833,
       "tag": "0050_tapar_reservas_del_amigo_invisible",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797548866999,
+      "tag": "0051_solo_con_cuenta_por_defecto",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797549515535,
+      "tag": "0052_tope_de_busquedas_por_mail",
+      "breakpoints": true
     }
   ]
 }

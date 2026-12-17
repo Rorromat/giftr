@@ -145,6 +145,8 @@ test('sin identificarse se ven los deseos activos sin estados; con nombre, la vi
 
 test('el id de un invitado no llega a lo que se manda a la página', async () => {
   const { db, list, giver, item } = await setup()
+  // con "Solo con cuenta se ve quién reservó" apagado: el invitado ve los nombres, y ni así le llegan los ids
+  await db.update(lists).set({ nombresSoloConCuenta: false }).where(eq(lists.id, list.id))
   // la abuela (invitada) compró algo y Rodri también: el ranking de "Quién se ocupó" tiene a los dos
   const abuela = await createGuest(db, 'Abuela')
   const [mate] = await db.insert(items).values({ listId: list.id, tipo: 'exacto', titulo: 'Mate' }).returning()

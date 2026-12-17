@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto'
-import { and, count, desc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm'
-import { amistades, listFollows, lists, users } from '@/db/schema'
+import { and, count, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm'
+import { amistades, busquedasPorMail, listFollows, lists, users } from '@/db/schema'
 import type { Db } from '@/db/types'
 import { avisar, type Enviar } from '@/lib/codazos'
 import { guardarAviso } from '@/lib/bandeja'
 import { esToken, esUuid, juntarNombres } from '@/lib/groups'
 import { urlFoto } from '@/lib/users'
+import { huellaDeMail } from '@/lib/cookie-invitado'
 
 // Amigos: uno le manda una solicitud al otro (por su @usuario, su mail, o desde su lista) y, si la acepta, se ven
 // mutuamente: cada uno sigue la lista personal del otro (aparece en Tu gente y su cumple en Eventos, ver gente.ts). Con
@@ -128,6 +129,29 @@ export async function buscarPorMail(db: Db, escrito: unknown): Promise<Persona[]
   return filas.map(persona)
 }
 
+/** Cuántos mails distintos puede buscar alguien por día: alcanza para su gente y frena a quien quiera probar una lista. */
+export const BUSQUEDAS_POR_MAIL_POR_DIA = 20
+
+/**
+ * Antes de buscarPorMail, en Agregar amigo: anota la búsqueda y dice si se puede. Buscar un mail dice si tiene cuenta (y
+ * de quién es), así que sin tope se podía probar una lista entera de mails. Volver a buscar el mismo no cuenta (después
+ * de mandarle la solicitud se vuelve a la misma búsqueda). email: ya normalizado (ver normalizarEmail).
+ */
+export async function anotarBusquedaPorMail(db: Db, userId: string, email: string): Promise<boolean> {
+  const huella = huellaDeMail(email)
+  return db.transaction(async (t) => {
+    const hace24 = sql`now() - interval '24 hours'`
+    await t.delete(busquedasPorMail).where(and(eq(busquedasPorMail.userId, userId), lt(busquedasPorMail.createdAt, hace24)))
+    const [ya] = await t.select({ huella: busquedasPorMail.huella }).from(busquedasPorMail)
+      .where(and(eq(busquedasPorMail.userId, userId), eq(busquedasPorMail.huella, huella)))
+    if (ya) return true
+    const [{ n }] = await t.select({ n: count() }).from(busquedasPorMail).where(eq(busquedasPorMail.userId, userId))
+    if (n >= BUSQUEDAS_POR_MAIL_POR_DIA) return false
+    await t.insert(busquedasPorMail).values({ userId, huella }).onConflictDoNothing()
+    return true
+  })
+}
+
 /** Para comparar sin tildes ni mayúsculas: "Tomás" = "tomas". */
 export const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 const CON_TILDE = 'ÁÀÄÂÃÉÈËÊÍÌÏÎÓÒÖÔÕÚÙÜÛÑÇáàäâãéèëêíìïîóòöôõúùüûñç'
@@ -143,25 +167,23 @@ export function palabrasDeBusqueda(escrito: unknown): string[] | null {
 }
 
 /**
- * Buscar gente por una parte de su nombre, su @usuario o su mail ("rorro" o "mateus" encuentran a rorromateus@…). Cada
- * palabra tiene que estar en alguno de los tres. Del mail solo cuenta lo de antes de la @ (si no, "gmail" traería a
- * todos), salvo que lo escrito tenga una @: ahí es el principio del mail. Nunca devuelve el mail: se ve lo mismo que en
- * una lista (foto, nombre y @usuario). Primero el que tiene justo ese usuario, después los que empiezan así.
+ * Buscar gente por una parte de su nombre o de su @usuario. Cada palabra tiene que estar en alguno de los dos. Se ve lo
+ * mismo que en una lista (foto, nombre y @usuario). Primero el que tiene justo ese usuario, después los que empiezan así.
+ * Por una parte del mail, no: aunque nunca se mostraba, alargando lo escrito de a una letra ("rorro", "rorrom"…, o
+ * "rorromateus@g") se sacaba el mail de cualquiera que apareciera. Por mail se busca entero (buscarPorMail).
  */
 export async function buscarGente(db: Db, escrito: unknown, max = 10): Promise<Persona[]> {
   const palabras = palabrasDeBusqueda(escrito)
   if (!palabras) return []
   const nombre = sql`lower(translate(${users.nombre}, ${CON_TILDE}, ${SIN_TILDE}))`
-  const local = sql`split_part(lower(${users.email}), '@', 1)`
   const cada = palabras.map((p) => {
     const en = `%${escaparLike(p)}%`
-    return p.includes('@') ? sql`lower(${users.email}) like ${`${escaparLike(p)}%`}`
-      : sql`(${nombre} like ${en} or ${users.usuario} like ${en} or ${local} like ${en})`
+    return sql`(${nombre} like ${en} or ${users.usuario} like ${en})`
   })
   const empieza = `${escaparLike(palabras[0])}%`
   const filas = await db.select(camposPersona).from(users).where(and(noEliminada, ...cada))
     .orderBy(sql`case when ${users.usuario} = ${palabras.join('')} then 0 when ${users.usuario} like ${empieza} then 1
-      when ${nombre} like ${empieza} or ${nombre} like ${`% ${empieza}`} then 2 when ${local} like ${empieza} then 3 else 4 end`, users.nombre)
+      when ${nombre} like ${empieza} or ${nombre} like ${`% ${empieza}`} then 2 else 3 end`, users.nombre)
     .limit(max)
   return filas.map(persona)
 }

@@ -8,7 +8,7 @@ import type { Db } from '@/db/types'
 import { lists, users } from '@/db/schema'
 import { crearGrupo, unirseAGrupo } from '@/lib/groups'
 import { saltearBienvenida } from '@/lib/bienvenida'
-import { pedirAmistad } from '@/lib/amigos'
+import { BUSQUEDAS_POR_MAIL_POR_DIA, pedirAmistad } from '@/lib/amigos'
 
 // Los nombres de las cosas, iguales en toda la app (ver el glosario): "lista en común" y no "grupo", "Todo el año" y no
 // "Eventos", "regalo grupal" y no "Lo dividimos". Y los textos que prometían algo que no pasa. Con la base en PGlite y la
@@ -124,6 +124,15 @@ test('por mail: si tiene cuenta se ve quién es y se le manda la solicitud; si n
   expect(texto(despues)).toContain('No le mandamos ningún mail: la va a ver cuando entre a GiftR con sofi@test.com.')
   expect(texto(despues).match(/Invitar por WhatsApp/g)).toHaveLength(1)
   expect(texto(despues)).not.toContain('le mandaste la solicitud')
+
+  // pasado el tope de mails por día no dice ni "está" ni "todavía no está"; volver a uno ya buscado, sí
+  for (let i = 0; i < BUSQUEDAS_POR_MAIL_POR_DIA; i++) await agregar({ q: `otro${i}@test.com` })
+  const tope = texto(await agregar({ q: 'rodri2@test.com' }))
+  expect(tope).toContain(`Ya buscaste ${BUSQUEDAS_POR_MAIL_POR_DIA} mails hoy`)
+  expect(tope).not.toContain('Todavía no está en GiftR')
+  expect(tope).not.toContain('Mandar solicitud')
+  expect(tope).toContain('Invitar a un amigo a GiftR')
+  expect(texto(await agregar({ q: 'rodri@test.com' }))).toContain('Mandar solicitud')
 })
 
 test('por una parte del nombre: la lista con foto y botón, también después de mandar; menos de 3 letras o nadie, lo dice', async () => {
@@ -137,7 +146,7 @@ test('por una parte del nombre: la lista con foto y botón, también después de
   expect(varios).toContain('aria-label="Sumar: Rodrigo Mateus"')
   expect(texto(varios)).not.toContain('rorromateus@gmail.com')
   // uno solo: la tarjeta grande
-  const uno = await agregar({ q: 'rorro' })
+  const uno = await agregar({ q: 'mateus' })
   expect(uno).not.toContain('Gente que encontramos')
   expect(texto(uno)).toContain('Rodrigo Mateus Mandar solicitud')
   // después de mandar sigue la lista: se ve en qué quedó cada uno
@@ -145,7 +154,9 @@ test('por una parte del nombre: la lista con foto y botón, también después de
   const despues = await agregar({ q: 'rod', amigo: 'enviada' })
   expect(texto(despues)).toContain('Listo, le mandaste la solicitud.')
   expect(texto(despues)).toContain('Rodrigo Mateus Enviada')
-  expect(texto(await agregar({ q: 'ro' }))).toContain('Escribí al menos 3 letras de su nombre, @usuario o mail.')
+  expect(texto(await agregar({ q: 'ro' }))).toContain('Escribí al menos 3 letras de su nombre o @usuario, o su mail entero.')
+  // por una parte del mail no se encuentra a nadie (se sacaba el mail de a una letra)
+  expect(texto(await agregar({ q: 'rorromateus' }))).toMatch(/No encontramos a nadie con «\s*rorromateus\s*»/)
   expect(texto(await agregar({ q: 'zzzz' }))).toMatch(/No encontramos a nadie con «\s*zzzz\s*»/)
 })
 
