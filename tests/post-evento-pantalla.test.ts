@@ -227,7 +227,10 @@ test('Tus regalos: "Contarle a Euge que fue tuyo" solo después del cumple y sob
   for (const d of [0, 2]) expect(await filas(en(d))).not.toContain('Contarle')
   // al día siguiente, solo en lo comprado (el Mate, reservado, no)
   const despues = await filas(en(3))
-  expect(despues.match(/Contarle a Euge que fue tuyo/g)).toHaveLength(1)
+  // una sola fila: el botón que abre y, en el cartel, la pregunta
+  expect(despues.match(/>Contarle a Euge que fue tuyo</g)).toHaveLength(1)
+  expect(despues.match(/¿Contarle a Euge que fue tuyo\?/g)).toHaveLength(1)
+  expect(despues).toContain('<dialog')
   expect(despues).toContain('Sí, contarle')
   expect(despues).toContain('No se puede deshacer: una vez que lo ve, ya lo sabe.')
   expect(despues).toContain(`name="id" value="${compra.id}"`)

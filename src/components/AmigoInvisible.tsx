@@ -2,12 +2,11 @@ import Link from 'next/link'
 import {
   borrarAmigoInvisibleAction, cambiarExcluidosAction, cambiarLinkDelJuegoAction, cerrarAltasAction, crearAmigoInvisibleAction,
   dejarVolverAlJuegoAction, editarAmigoInvisibleAction, invitarAlJuegoAction, preguntarAction, responderJuegoAction, responderPreguntaAction,
-  revelarQuienMeRegaloAction, sacarDelJuegoAction, verAQuienLeRegaloAction, yaLoTengoAction,
+  revelarQuienMeRegaloAction, sacarDelJuegoAction, sortearAction, verAQuienLeRegaloAction, yaLoTengoAction,
 } from '@/app/actions'
 import { BotonEnviar } from '@/components/BotonEnviar'
 import { CampoPrecio } from '@/components/CamposDeseo'
 import { Confirmar } from '@/components/Confirmar'
-import { ConfirmarSorteo } from '@/components/ConfirmarSorteo'
 import { CopyLinkButton } from '@/components/CopyLinkButton'
 import { ElegirAmigos } from '@/components/Dividir'
 import { ElegirFechaDelJuego } from '@/components/ElegirFechaDelJuego'
@@ -827,12 +826,13 @@ export function Organizar({ v, sorteo, excluirError }: { v: VistaJuego; sorteo?:
               : `Cuando jueguen al menos ${MIN_JUGADORES} (con vos), vas a poder sortear. Ahora juegan ${juegan.length}.`}
           </p>
         ) : (
-          // el botón abre la confirmación en un cartel en el medio de la pantalla (ver ConfirmarSorteo): antes se abría
-          // abajo y, al final de la pantalla, no se veía
-          <ConfirmarSorteo id={v.id} igual={deducible} primario={!v.sorteado || v.faltaSortearDeNuevo}
-                           abrir={v.sorteado ? 'Volver a sortear' : `Sortear entre los ${juegan.length} que juegan`}
-                           titulo={v.sorteado ? '¿Sortear de nuevo?' : `¿Sortear entre los ${juegan.length}?`}
-                           boton={v.sorteado ? (deducible ? 'Sí, sortear de nuevo igual' : 'Sí, sortear de nuevo') : (deducible ? 'Sortear igual' : 'Sortear ahora')}>
+          // el botón abre la confirmación en un cartel en el medio de la pantalla (ver Confirmar): antes se abría abajo y, al
+          // final de la pantalla, no se veía. igual: el que organiza ya vio que alguno se daría cuenta de quién le regala
+          <Confirmar action={sortearAction} ocultos={deducible ? { id: v.id, igual: '1' } : { id: v.id }} icono="🎲"
+                     abrir={!v.sorteado || v.faltaSortearDeNuevo ? 'primario' : 'boton'} pendiente="Sorteando…"
+                     resumen={v.sorteado ? 'Volver a sortear' : `Sortear entre los ${juegan.length} que juegan`}
+                     titulo={v.sorteado ? '¿Sortear de nuevo?' : `¿Sortear entre los ${juegan.length}?`}
+                     boton={v.sorteado ? (deducible ? 'Sí, sortear de nuevo igual' : 'Sí, sortear de nuevo') : (deducible ? 'Sortear igual' : 'Sortear ahora')}>
             {deducible && <p className="font-semibold text-gr-ink">Así no es tan secreto: alguno se daría cuenta de quién le regala.</p>}
             {v.sorteado ? (
               <>
@@ -855,7 +855,7 @@ export function Organizar({ v, sorteo, excluirError }: { v: VistaJuego; sorteo?:
                 de nuevo.
               </p>
             )}
-          </ConfirmarSorteo>
+          </Confirmar>
         )}
       </div>
     </section>
@@ -1016,7 +1016,7 @@ export function Bajarme({ v }: { v: VistaJuego }) {
   const org = primerNombre(v.organizador.nombre)
   return (
     <div className="flex flex-col items-center pt-2">
-      <Confirmar resumen="Bajarme de este amigo invisible" boton="Sí, bajarme" action={responderJuegoAction}
+      <Confirmar resumen="Bajarme de este amigo invisible" titulo="¿Te bajás de este amigo invisible?" boton="Sí, bajarme" action={responderJuegoAction}
                  ocultos={{ id: v.id, juega: '0', desde: 'juego' }} className="items-center">
         {v.esperoSorteo === 'nuevo'
           ? `Dejás de jugar: no entrás cuando ${org} sortee de nuevo.`

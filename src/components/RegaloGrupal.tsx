@@ -359,7 +359,7 @@ export function RegaloGrupal({
               Si no vas a poner, que {regalo.encargado.nombre} te devuelva lo que le diste y deshagan el pago: después te podés bajar.
             </p>
           ) : (
-            <Confirmar resumen="Me bajo" boton="Sí, me bajo" action={leaveGroupGiftAction} ocultos={{ token, itemId, giftId: regalo.id }}>
+            <Confirmar resumen="Me bajo" titulo="¿Te bajás del regalo?" boton="Sí, me bajo" action={leaveGroupGiftAction} ocultos={{ token, itemId, giftId: regalo.id }}>
               {regalo.encargado.nombre} ya lo compró: si te bajás, {aMano ? `tu parte queda a cargo de ${regalo.encargado.nombre}` : 'se vuelve a dividir entre los que quedan'} y
               les avisamos.
             </Confirmar>

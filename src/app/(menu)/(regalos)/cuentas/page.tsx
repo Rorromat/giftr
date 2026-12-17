@@ -200,7 +200,7 @@ function DeshacerSaldado({ l }: { l: CuentasDe['saldadas'][number] }) {
     ? (soyElQueSeSumo ? `le debés ${monto} a ${l.con}` : `${l.con} te debe ${monto}`)
     : (soyElQueSeSumo ? `${l.con} te tiene que devolver ${monto}` : `le tenés que devolver ${monto} a ${l.con}`)
   return (
-    <Confirmar resumen="Deshacer" boton="Sí, deshacer" action={markPaidAction} className="items-end"
+    <Confirmar resumen="Deshacer" titulo="¿Deshacer el pago?" boton="Sí, deshacer" action={markPaidAction} className="items-end"
                ocultos={{ giftId: l.giftId, deudorId: l.deudorId, pagado: '0' }}>
       Vuelve a figurar que {queVuelve} por {l.itemTitulo}. A {l.con} no le llega ningún aviso: contale vos.
     </Confirmar>
