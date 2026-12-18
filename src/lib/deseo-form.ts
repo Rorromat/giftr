@@ -3,6 +3,7 @@ import { esMontoDeAporte, largo, LARGO } from '@/lib/limites'
 import { esUrlFotoDeseo, linkEnTexto, linkHttp, sitioDeLink, tituloDelLink } from '@/lib/links'
 import { parsePesos, pesos } from '@/lib/pesos'
 import { AVISO_ALIAS, validarAliasPago } from '@/lib/alias-pago'
+import { limpiarCategoria } from '@/lib/categorias'
 
 // Sin dependencias del servidor: los avisos de abajo los usan los campos del formulario en el navegador.
 
@@ -82,7 +83,8 @@ export function deseoDesdeForm(fd: FormData, alAgregar = false): DeseoDelForm | 
     notas: campo(fd, 'notas'),
     precio: normalizarPrecio(campo(fd, 'precio')),
     rangoPrecio: campo(fd, 'rangoPrecio'),
-    categoria: campo(fd, 'categoria'),
+    // una que escribió ("Otra") gana sobre la elegida entre las chips
+    categoria: limpiarCategoria(campo(fd, 'categoriaNueva')) ?? limpiarCategoria(campo(fd, 'categoria')),
     prioridad: p === 'mucho' || p === 'suelta' ? p : 'gustaria',
     cantidad: cantidad(campo(fd, 'cantidad')),
     // solo las ideas se repiten (en "Quiero ESTO" el casillero se esconde, pero puede venir tildado de antes)

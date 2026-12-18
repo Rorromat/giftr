@@ -3,6 +3,7 @@ import { auth } from '@/auth'
 import { db } from '@/db'
 import { updateItemAction } from '@/app/actions'
 import { deseoParaEditar } from '@/lib/items'
+import { categoriasDelDueno } from '@/lib/orden'
 import { DeseoForm } from '@/components/DeseoForm'
 import { AporteForm } from '@/components/AporteForm'
 import { EliminarDeseo } from '@/components/EliminarDeseo'
@@ -15,6 +16,7 @@ export default async function Editar({ params, searchParams }: { params: Promise
   const editable = await deseoParaEditar(db, id, session.userId)
   if (!editable) notFound()
   const { deseo } = editable
+  const categorias = await categoriasDelDueno(db, session.userId)
 
   return (
     <main className="gr-hoja flex flex-col gap-1 pt-2 pb-[max(24px,env(safe-area-inset-bottom))]">
@@ -23,7 +25,7 @@ export default async function Editar({ params, searchParams }: { params: Promise
       {/* un aporte en plata tiene su formulario: el nombre, la descripción, el alias y la meta */}
       {deseo.tipo === 'aporte'
         ? <AporteForm action={updateItemAction} deseo={deseo} boton="Guardar cambios" error={error} />
-        : <DeseoForm action={updateItemAction} deseo={deseo} boton="Guardar cambios" />}
+        : <DeseoForm action={updateItemAction} deseo={deseo} boton="Guardar cambios" categorias={categorias} />}
       {/* al final de todo: eliminar (con confirmación) */}
       <div className="mt-8 border-t border-gr-line pt-6">
         <EliminarDeseo itemId={deseo.id} titulo={deseo.titulo} />

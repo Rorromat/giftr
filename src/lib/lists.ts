@@ -12,6 +12,7 @@ import { asegurarListaPropia, newShareToken } from '@/lib/users'
 import { volverASeguirAmigos } from '@/lib/amigos'
 import { accesoALista, sinNombresPara, type MotivoAnonimo } from '@/lib/acceso'
 import { esSuAmigoInvisible } from '@/lib/reserva-anonima'
+import { ORDEN_DE_LISTA } from '@/lib/orden'
 
 type ListaDueno = { listId: string; tipo: 'personal' | 'grupo' }
 // Para el regalador: ownerNombre junta a todos los dueños ("Delfina y Martín"); grupoNombre solo en grupos.
@@ -152,7 +153,7 @@ export async function getListForViewer(db: Db, shareToken: string, viewer: Viewe
 
   const [duenos, allItems, acceso] = await Promise.all([
     duenosDeLista(db, list),
-    db.select().from(items).where(eq(items.listId, list.id)).orderBy(asc(items.createdAt)),
+    db.select().from(items).where(eq(items.listId, list.id)).orderBy(...ORDEN_DE_LISTA),
     accesoALista(db, list.id, viewer),
   ])
 
@@ -222,7 +223,7 @@ export async function getOwnList(db: Db, userId: string) {
   const list = await asegurarListaPropia(db, userId)
   if (!list) return null
   // sin los que eliminó (ver borrarDeseo)
-  const rows = await db.select().from(items).where(and(eq(items.listId, list.id), isNull(items.borradoAt))).orderBy(asc(items.createdAt))
+  const rows = await db.select().from(items).where(and(eq(items.listId, list.id), isNull(items.borradoAt))).orderBy(...ORDEN_DE_LISTA)
   return { id: list.id, shareToken: list.shareToken, items: rows.map(pickItemFields) }
 }
 

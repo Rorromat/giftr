@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
+import { cookies } from 'next/headers'
 import { auth } from '@/auth'
 import { db } from '@/db'
 import { grupoParaDueno, juntarNombres, relacionDeLista } from '@/lib/groups'
@@ -17,7 +18,9 @@ import { sugerenciasPara, SUGERIR_HASTA, tapaDeOcasion } from '@/lib/ocasiones'
 import { textoInvitarAArmar, textoListaEnComun } from '@/lib/compartir'
 import { Confirmar } from '@/components/Confirmar'
 import { CopyLinkButton } from '@/components/CopyLinkButton'
-import { Archivados, OwnerItemsGrid } from '@/components/OwnerItemsGrid'
+import { Archivados, DeseosDelDueno } from '@/components/OwnerItemsGrid'
+import { ElegirVista } from '@/components/ElegirVista'
+import { leerVista, VISTA_COOKIE } from '@/lib/vista'
 import { DeseoEliminado, RecienAgregado } from '@/components/RecienAgregado'
 import { Buscador } from '@/components/Buscador'
 import { BUSCAR_DESDE } from '@/lib/buscar'
@@ -46,6 +49,7 @@ export default async function Grupo({ params, searchParams }: {
   const soloConCuenta = await nombresSoloConCuenta(db, grupo.id)
 
   const activos = grupo.items.filter((i) => i.estadoDueno === 'activo')
+  const vista = leerVista((await cookies()).get(VISTA_COOKIE)?.value)
   const nuevoDeseo = agregado ? activos.find((i) => i.id === agregado) : undefined
   const fechaInvalida = errorFecha === 'invalida'
   const aviso = nuevo && Object.hasOwn(AVISOS, nuevo) ? AVISOS[nuevo] : null
@@ -187,15 +191,18 @@ export default async function Grupo({ params, searchParams }: {
           <Link href={`/agregar?lista=${grupo.id}`} className="gr-btn-primary gr-btn--sm">Agregar un deseo</Link>
         </div>
       ) : (
-        <SectionHeader title="Sus deseos" href={`/agregar?lista=${grupo.id}`} linkLabel="+ Agregar" />
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1"><SectionHeader title="Sus deseos" href={`/agregar?lista=${grupo.id}`} linkLabel="+ Agregar" /></div>
+          <ElegirVista vista={vista} />
+        </div>
       )}
 
       {/* con la lista vacía (o recién arrancada), los deseos típicos de su ocasión, para sumar con un toque */}
       {activos.length === 0 && <IdeasParaEmpezar grupoId={grupo.id} ideas={ideas} />}
 
       {activos.length >= BUSCAR_DESDE && <Buscador ambito="sus-deseos" placeholder="Buscar en la lista" vacio="No hay ningún deseo con «%s»." />}
-      <div id="sus-deseos" className="gr-categorias flex flex-col gap-5">
-        <OwnerItemsGrid items={activos} shareToken={grupo.shareToken} agregado={agregado} />
+      <div id="sus-deseos" className={`${vista === 'cuadricula' ? 'gr-categorias ' : ''}flex flex-col gap-5`}>
+        <DeseosDelDueno listId={grupo.id} items={activos} shareToken={grupo.shareToken} agregado={agregado} vista={vista} />
       </div>
       {activos.length > 0 && <IdeasParaEmpezar grupoId={grupo.id} ideas={ideas} />}
       <Archivados items={grupo.items.filter((i) => i.estadoDueno !== 'activo')} grupo />

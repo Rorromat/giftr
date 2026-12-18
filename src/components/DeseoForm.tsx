@@ -25,7 +25,7 @@ const ETIQUETA_ELEGIDA: Record<Prioridad, string> = {
  * a ver tus amigos (la foto, el nombre, el precio y cuánto lo querés) y se completa ahí mismo; pegar el link de la tienda
  * trae nombre, foto y precio. Abajo, cuánto lo querés, si sirve algo parecido y los detalles, de a uno.
  */
-export function DeseoForm({ action, deseo, grupos = [], grupoElegido, boton, compartido, aporte }: {
+export function DeseoForm({ action, deseo, grupos = [], grupoElegido, boton, compartido, aporte, categorias }: {
   action: (formData: FormData) => Promise<void>
   deseo?: OwnerItemView
   /** Solo al agregar, si tiene grupos: en qué lista va. */
@@ -36,6 +36,8 @@ export function DeseoForm({ action, deseo, grupos = [], grupoElegido, boton, com
   compartido?: CompartidoAlForm
   /** Solo al agregar: adónde ir para pedir plata en vez de un objeto (el formulario de un aporte, ver AporteForm). */
   aporte?: string
+  /** las categorías que el dueño ya escribió (ver categoriasDelDueno) */
+  categorias?: string[]
 }) {
   // un precio de hace más de dos meses (ver antiguedadDelPrecio): al editar se le pregunta si sigue igual
   const precioDe = deseo && (deseo.precio ?? deseo.rangoPrecio) ? antiguedadDelPrecio(deseo.precioAt) : null
@@ -110,7 +112,7 @@ export function DeseoForm({ action, deseo, grupos = [], grupoElegido, boton, com
         </label>
       </div>
 
-      <DetallesDeseo deseo={deseo} notas={compartido?.notas} />
+      <DetallesDeseo deseo={deseo} notas={compartido?.notas} categorias={categorias} />
 
       {/* lo que más se pide en un casamiento o un baby shower no es un objeto: es plata, y va por otro formulario */}
       {aporte && (

@@ -1,5 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm'
-import { pgTable, uuid, text, integer, smallint, boolean, timestamp, date, jsonb, primaryKey, index, uniqueIndex, check, customType, type AnyPgColumn } from 'drizzle-orm/pg-core'
+import { pgTable, uuid, text, integer, smallint, boolean, doublePrecision, timestamp, date, jsonb, primaryKey, index, uniqueIndex, check, customType, type AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { Gustos } from '@/lib/gustos'
 import type { Ocasion } from '@/lib/ocasiones'
 
@@ -186,7 +186,11 @@ export const items = pgTable('items', {
   // Cuándo se cargó o cambió el precio (o el dueño dijo que sigue igual): con inflación, uno de hace cuatro meses ya no es
   // el de hoy, y se le avisa a quien regala (ver antiguedadDelPrecio).
   precioAt: timestamp('precio_at', { withTimezone: true }),
+  // La categoría: una de las sugeridas (ver CATEGORIAS) o la que escriba el dueño.
   categoria: text('categoria'),
+  // Dónde lo puso el dueño al ordenar su lista (arrastrando, ver ordenarDeseos): de menor a mayor. Null: nunca la ordenó,
+  // o lo agregó después; va al final, por fecha de carga (ver ORDEN_DE_LISTA).
+  orden: doublePrecision('orden'),
   prioridad: text('prioridad', { enum: ['mucho', 'gustaria', 'suelta'] }).notNull().default('gustaria'),
   cantidad: integer('cantidad').notNull().default(1),
   repetible: boolean('repetible').notNull().default(false),

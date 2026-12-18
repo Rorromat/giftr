@@ -10,6 +10,7 @@ import { desdeQueOcupa, noEsDeRegaloGrupal, ocupaSql } from '@/lib/claims'
 import { esUrlFotoDeseo } from '@/lib/links'
 import { LARGO, recortar } from '@/lib/limites'
 import { esOcasion, ocasionDeLista, type Ocasion } from '@/lib/ocasiones'
+import { ORDEN_DE_LISTA } from '@/lib/orden'
 
 // Un grupo es una lista en común ("Nuestra casa"): varios dueños, una sola lista para los que regalan.
 // La regla de la sorpresa vale para todos los dueños por igual.
@@ -261,7 +262,7 @@ export async function grupoParaDueno(db: Db, listId: string, userId: string) {
   const [duenos, rows, despues, [yo]] = await Promise.all([
     duenosDeLista(db, list),
     // sin los que eliminaron (ver borrarDeseo)
-    db.select().from(items).where(and(eq(items.listId, list.id), isNull(items.borradoAt))).orderBy(asc(items.createdAt)),
+    db.select().from(items).where(and(eq(items.listId, list.id), isNull(items.borradoAt))).orderBy(...ORDEN_DE_LISTA),
     // los que siguen en el grupo y se sumaron después que él: a esos los puede sacar (ver sacarDelGrupo)
     db.select({ id: users.id, nombre: users.nombre }).from(listMembers)
       .innerJoin(otros, and(eq(otros.listId, listMembers.listId), gt(otros.createdAt, listMembers.createdAt), isNull(otros.salioAt)))

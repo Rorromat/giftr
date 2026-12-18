@@ -57,6 +57,8 @@ import { LARGO, recortar } from '@/lib/limites'
 import { NO_SUGERIR_COOKIE, sumarNoSugerir } from '@/lib/no-sugerir'
 import { borrarCuenta } from '@/lib/cuenta'
 import { esOcasion } from '@/lib/ocasiones'
+import { leerOrden, ordenarDeseos } from '@/lib/orden'
+import { leerVista, VISTA_COOKIE } from '@/lib/vista'
 
 /**
  * Después de mandar un formulario, a la pantalla que sigue en lugar de la del formulario: atrás (deslizar, el botón del
@@ -242,6 +244,27 @@ export async function updatePriorityAction(formData: FormData) {
   await updateItem(db, str(formData, 'itemId')!, session.userId, { prioridad: p })
   revalidatePath('/mi-lista')
   revalidatePath('/grupos', 'layout')
+}
+
+/** Cuadrícula o lista (ver ElegirVista): para todas las listas, un año. Al cambiar la cookie, la pantalla se vuelve a armar. */
+export async function elegirVistaAction(formData: FormData) {
+  ;(await cookies()).set(VISTA_COOKIE, leerVista(str(formData, 'vista') ?? undefined), {
+    path: '/', maxAge: 31536000, sameSite: 'lax', secure: process.env.NODE_ENV === 'production',
+  })
+}
+
+/**
+ * Soltar un deseo en otro lugar de la lista (ver ListaDelDueno): el orden entero, como quedó en la pantalla. listId: la
+ * personal o una en común (de la que es dueño o co-dueño, ver ordenarDeseos).
+ */
+export async function ordenarDeseosAction(listId: string, orden: string) {
+  const session = await auth()
+  if (!session?.userId) redirect('/')
+  const grupos = leerOrden(orden)
+  if (!grupos || !(await ordenarDeseos(db, session.userId, listId, grupos))) return
+  revalidatePath('/mi-lista')
+  revalidatePath('/grupos', 'layout')
+  revalidatePath('/l', 'layout')
 }
 
 /**

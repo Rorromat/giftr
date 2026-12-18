@@ -2,6 +2,9 @@ import { Fragment } from 'react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
+import { cookies } from 'next/headers'
+import { ElegirVista } from '@/components/ElegirVista'
+import { leerVista, VISTA_COOKIE } from '@/lib/vista'
 import { db } from '@/db'
 import { getListForViewer } from '@/lib/lists'
 import { getViewer, invitadoParaPreguntar } from '@/lib/viewer'
@@ -157,6 +160,8 @@ export default async function ListaAjena({
     ? `${evento.esCumple ? 'Cumple' : 'Es'} ${evento.dias === 0 ? 'hoy' : evento.dias === 1 ? 'mañana' : `en ${evento.dias} días`} · ${fechaLarga(evento.fecha)}`
     : null
 
+  // cuadrícula o lista: la que eligió (ver ElegirVista)
+  const enLista = leerVista((await cookies()).get(VISTA_COOKIE)?.value) === 'lista'
   const todas: Tarjeta[] = vista.role === 'giver'
     ? vista.items
     : vista.items.map((i) => ({ ...i, claims: [], disponible: true, quedan: null, juntado: null }))
@@ -186,7 +191,8 @@ export default async function ListaAjena({
   // para ir a una categoría ya están los chips. Con una categoría elegida, o si ninguno tiene, sin títulos.
   const porCategoria = Object.entries(Object.groupBy(enPresupuesto, (i) => i.categoria ?? ''))
     .sort(([a], [b]) => Number(a === '') - Number(b === '')) as [string, Tarjeta[]][]
-  const conTitulos = !cat && porCategoria.some(([c, deseos]) => c !== '' && deseos.length >= 3)
+  // en lista (ver vista.ts), siempre por categoría si alguno tiene: un renglón solo debajo de su título no deja huecos
+  const conTitulos = !cat && (enLista ? porCategoria.some(([c]) => c !== '') : porCategoria.some(([c, deseos]) => c !== '' && deseos.length >= 3))
   const grupos: [string, Tarjeta[]][] = conTitulos ? porCategoria : enPresupuesto.length ? [['', enPresupuesto]] : []
 
   // Si una reserva no sale, se vuelve acá con los mismos filtros (y sin el cartel cuando la próxima sale bien).
@@ -274,6 +280,49 @@ export default async function ListaAjena({
       </Fragment>
     )
   }
+
+  /**
+   * Un deseo en la lista (ver vista.ts): la foto chiquita, qué es, cuánto sale, en qué quedó y reservarlo, en un renglón.
+   * Como la tarjeta, todo el renglón abre el deseo y el botón va por arriba.
+   */
+  const renglon = (item: Tarjeta) => {
+    const yaEsMio = item.claims.some((c) => c.esMia || c.grupal?.soyParte)
+    const cuantas = cupo(item)
+    const vence = miReserva(item)?.vence
+    const boton = item.disponible && !yaEsMio && reservar(item.id)
+    return (
+      <Fragment key={item.id}>
+        <li id={`deseo-${item.id}`} data-buscar={paraBuscar(`${item.titulo} ${item.categoria ?? ''} ${item.notas ?? ''}`)}
+            className="gr-card relative flex scroll-mt-4 items-center gap-3 p-2 pr-2.5">
+          <Arte src={item.fotoUrl} titulo={item.titulo} apagado={!item.disponible} className="w-16 flex-none" />
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <Link href={`/l/${token}/item/${item.id}`}
+                  className="block text-[15px] leading-tight font-bold tracking-[-0.01em] after:absolute after:inset-0 after:z-[1] after:content-['']">
+              <span className="line-clamp-2 [overflow-wrap:anywhere]">{item.titulo}</span>
+            </Link>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(item.precio ?? item.rangoPrecio) && <p className="text-[13px] text-gr-muted tabular-nums">{item.precio ?? item.rangoPrecio}</p>}
+              {item.disponible && <PriorityTag prioridad={item.prioridad} className="h-6 px-2 shadow-none" />}
+            </div>
+            {!item.disponible && (
+              <p className="flex items-start gap-1.5 text-xs leading-snug font-bold [overflow-wrap:anywhere]">
+                <i aria-hidden className="mt-[5px] size-[7px] flex-none rounded-full bg-gr-acento" />{estadoNoDisponible(item, sinNombres, vista.role === 'giver' && vista.soySuAmigoInvisible)}
+              </p>
+            )}
+            {cuantas && <p className="text-xs text-gr-muted">{cuantas}</p>}
+            {vence && <p className="text-xs text-gr-muted">Tuyo hasta el {ultimoDia(vence)}</p>}
+            {item.disponible && yaEsMio && <div className="relative z-[2] self-start"><YaLoReservaste item={item} /></div>}
+          </div>
+          {boton && <div className="relative z-[2] w-28 flex-none">{boton}</div>}
+        </li>
+        {confirmacion && recien?.id === item.id && <li>{confirmacion}</li>}
+      </Fragment>
+    )
+  }
+  const deseosEn = (deseos: Tarjeta[]) => enLista
+    ? <ul className="flex flex-col gap-2.5">{deseos.map(renglon)}</ul>
+    // dense: el cartel de lo recién reservado ocupa las dos columnas y no deja un hueco al lado de su tarjeta
+    : <ul className="grid grid-flow-row-dense gr-columnas items-stretch gap-x-3 gap-y-[18px]">{deseos.map(tarjeta)}</ul>
 
   return (
     <main className={`gr-ancha flex flex-col ${viewer.userId || yaReservo ? 'pb-36' : 'pb-10'}`}>
@@ -373,7 +422,10 @@ export default async function ListaAjena({
         {/* una lista larga: buscar algo puntual (en lo que se ve con el filtro elegido) */}
         {mostrados.length + aportes.length >= BUSCAR_DESDE && <Buscador ambito="su-lista" placeholder="Buscar en la lista" vacio="No hay nada con «%s» en esta lista." />}
 
-        <div id="su-lista" className="gr-categorias flex flex-col gap-7">
+        {/* cuadrícula o lista (ver ElegirVista) */}
+        {mostrados.length > 0 && <div className="-mb-3 flex justify-end"><ElegirVista vista={enLista ? 'lista' : 'cuadricula'} /></div>}
+
+        <div id="su-lista" className={`${enLista ? '' : 'gr-categorias '}flex flex-col gap-7`}>
           {/* los aportes en plata, arriba de todo y a lo ancho, cada uno con su "Aportar" */}
           {aportes.length > 0 && (
             <section data-buscar-grupo data-a-lo-ancho aria-label={aportes.length > 1 ? 'Aportes en plata' : 'Aporte en plata'}>
@@ -396,10 +448,7 @@ export default async function ListaAjena({
                   <span className="font-semibold text-gr-muted tabular-nums">{deseos.length}</span>
                 </h2>
               )}
-              {/* dense: el cartel de lo recién reservado ocupa las dos columnas y no deja un hueco al lado de su tarjeta */}
-              <ul className="grid grid-flow-row-dense gr-columnas items-stretch gap-x-3 gap-y-[18px]">
-                {deseos.map(tarjeta)}
-              </ul>
+              {deseosEn(deseos)}
             </section>
           ))}
           {/* con un tope elegido, lo que no se puede comparar: sin precio, en otra moneda o escrito de otra forma. No se
@@ -417,9 +466,7 @@ export default async function ListaAjena({
                     : `No hay nada con precio hasta ${plata(tope, presupuesto.moneda)}. De estos no sabemos si entran.`}
                 </p>
               </div>
-              <ul className="grid grid-flow-row-dense gr-columnas items-stretch gap-x-3 gap-y-[18px]">
-                {sinPrecio.map(tarjeta)}
-              </ul>
+              {deseosEn(sinPrecio)}
             </section>
           )}
         </div>

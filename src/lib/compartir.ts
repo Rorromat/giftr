@@ -1,9 +1,10 @@
-import { and, asc, eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { items, lists } from '@/db/schema'
 import type { Db } from '@/db/types'
 import { duenosDeLista, esToken, esUuid, juntarNombres } from '@/lib/groups'
 import { esUrlPublica } from '@/lib/links'
 import { ocasionDeLista, type Ocasion } from '@/lib/ocasiones'
+import { ORDEN_DE_LISTA } from '@/lib/orden'
 
 // Lo que se muestra al compartir un link (vista previa de WhatsApp, imagen Open Graph).
 // Es lo mismo que ve cualquiera con el link, y NUNCA incluye reservas, compras ni comentarios:
@@ -64,7 +65,7 @@ export async function listaParaCompartir(db: Db, token: string): Promise<ListaCo
   const l = await listaPorToken(db, token)
   if (!l) return null
   const activos = await db.select({ fotoUrl: items.fotoUrl, prioridad: items.prioridad, tipo: items.tipo }).from(items)
-    .where(and(eq(items.listId, l.list.id), eq(items.estadoDueno, 'activo'))).orderBy(asc(items.createdAt))
+    .where(and(eq(items.listId, l.list.id), eq(items.estadoDueno, 'activo'))).orderBy(...ORDEN_DE_LISTA)
   const fotos = activos.filter((i) => i.fotoUrl).sort((a, b) => PESO[a.prioridad] - PESO[b.prioridad]).slice(0, 3).map((i) => i.fotoUrl!)
   return {
     para: l.para, grupoNombre: l.grupoNombre, ocasion: ocasionDeLista(l.list), fotos, cantidad: activos.length,

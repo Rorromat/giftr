@@ -11,6 +11,7 @@ import { AporteForm } from '@/components/AporteForm'
 import { miAliasPago } from '@/lib/users'
 import { LARGO, recortar } from '@/lib/limites'
 import { PageHeader } from '@/components/ui'
+import { categoriasDelDueno } from '@/lib/orden'
 
 type Valor = string | string[] | undefined
 /** Lo que llega repetido (?link=a&link=b) no se toma. */
@@ -68,6 +69,7 @@ export default async function Agregar({ searchParams }: {
       )}
 
       <DeseoForm action={addItemAction} grupos={grupos} grupoElegido={desdeGrupo?.id} boton="Agregar a mi lista"
+                 categorias={await categoriasDelDueno(db, session.userId)}
                  aporte={hayCompartido ? undefined : `/agregar?aporte=1${desdeGrupo ? `&lista=${desdeGrupo.id}` : ''}`}
                  compartido={hayCompartido ? { buzon, link: enUrl?.link, titulo: enUrl?.titulo, notas: enUrl?.notas, automatico, sinFoto } : undefined} />
     </main>

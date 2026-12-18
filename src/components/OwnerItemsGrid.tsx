@@ -8,6 +8,8 @@ import { pesos } from '@/lib/pesos'
 import { textoDueno } from '@/lib/compartir'
 import { paraBuscar } from '@/lib/buscar'
 import { antiguedadDelPrecio } from '@/lib/presupuesto'
+import { ListaDelDueno } from '@/components/ListaDelDueno'
+import type { Vista } from '@/lib/vista'
 
 export const ARCHIVAR = [['lo_tengo', 'Ya lo tengo'], ['no_lo_quiero', 'Ya no lo quiero']] as const
 /** Un aporte en plata no "se tiene": sale de la lista de una sola manera (los que ya aportaron no reciben ningún aviso). */
@@ -134,6 +136,25 @@ export function OwnerItemsGrid({ items, shareToken, agregado }: { items: OwnerIt
     </section>
   ))
   return deAportes ? [deAportes, ...deDeseos] : deDeseos
+}
+
+/**
+ * Los deseos activos del dueño, como eligió verlos (ver vista.ts): en cuadrícula (OwnerItemsGrid) o en lista, donde además
+ * los ordena arrastrándolos (ListaDelDueno). Los aportes en plata van arriba igual en las dos, y no se ordenan.
+ */
+export function DeseosDelDueno({ listId, items, shareToken, agregado, vista }: {
+  listId: string; items: OwnerItemView[]; shareToken: string; agregado?: string; vista: Vista
+}) {
+  if (vista === 'cuadricula') return <OwnerItemsGrid items={items} shareToken={shareToken} agregado={agregado} />
+  const filas = items.filter((i) => !esAporte(i)).map((i) => ({
+    id: i.id, titulo: i.titulo, fotoUrl: i.fotoUrl, precio: i.precio ?? i.rangoPrecio, prioridad: i.prioridad, categoria: i.categoria,
+  }))
+  return (
+    <>
+      <OwnerItemsGrid items={items.filter(esAporte)} shareToken={shareToken} agregado={agregado} />
+      {filas.length > 0 && <ListaDelDueno listId={listId} filas={filas} agregado={agregado} />}
+    </>
+  )
 }
 
 /**

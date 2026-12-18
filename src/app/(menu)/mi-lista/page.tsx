@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { cookies } from 'next/headers'
 import { auth } from '@/auth'
 import { db } from '@/db'
 import { avisosSinLeer } from '@/lib/bandeja'
@@ -11,7 +12,9 @@ import { paletaGusto } from '@/lib/colores-gustos'
 import { yo } from '@/lib/perfil'
 import { diasEntre, fechaLarga, hoyLocal, miCumple, proximaFecha } from '@/lib/events'
 import { postEvento, recibidosDe } from '@/lib/post-evento'
-import { Archivados, OwnerItemsGrid } from '@/components/OwnerItemsGrid'
+import { Archivados, DeseosDelDueno } from '@/components/OwnerItemsGrid'
+import { ElegirVista } from '@/components/ElegirVista'
+import { leerVista, VISTA_COOKIE } from '@/lib/vista'
 import { Recibidos, TarjetaPostEvento } from '@/components/PostEvento'
 import { ListaHero } from '@/components/ListaHero'
 import { IlustracionGusto } from '@/components/IlustracionGusto'
@@ -64,6 +67,7 @@ export default async function MiLista({ searchParams }: { searchParams: Promise<
   const soloConCuenta = await nombresSoloConCuenta(db, lista.id)
 
   const activos = lista.items.filter((i) => i.estadoDueno === 'activo')
+  const vista = leerVista((await cookies()).get(VISTA_COOKIE)?.value)
   // lo que se puede marcar como recibido después del cumple: un aporte en plata no (ver post-evento.ts)
   const hayParaMarcar = activos.some((i) => i.tipo !== 'aporte')
   const shareUrl = `${process.env.NEXT_PUBLIC_BASE_URL ?? ''}/l/${lista.shareToken}`
@@ -112,15 +116,18 @@ export default async function MiLista({ searchParams }: { searchParams: Promise<
       ) : (
         <>
           {porContar}
-          <SectionHeader title="Tus deseos" href="/agregar" linkLabel="+ Agregar" />
+          <div className="flex items-center gap-3">
+            <div className="min-w-0 flex-1"><SectionHeader title="Tus deseos" href="/agregar" linkLabel="+ Agregar" /></div>
+            <ElegirVista vista={vista} />
+          </div>
         </>
       )}
       {/* sin deseos, primero lo primero: la tarjeta de los gustos va después de "Agregar un deseo" */}
       {activos.length === 0 && porContar}
 
       {activos.length >= BUSCAR_DESDE && <Buscador ambito="mis-deseos" placeholder="Buscar en tu lista" vacio="No tenés ningún deseo con «%s»." />}
-      <div id="mis-deseos" className="gr-categorias flex flex-col gap-5">
-        <OwnerItemsGrid items={activos} shareToken={lista.shareToken} agregado={agregado} />
+      <div id="mis-deseos" className={`${vista === 'cuadricula' ? 'gr-categorias ' : ''}flex flex-col gap-5`}>
+        <DeseosDelDueno listId={lista.id} items={activos} shareToken={lista.shareToken} agregado={agregado} vista={vista} />
       </div>
       {/* Lo que le regalaron va aparte de lo que sacó: con quién le contó que fue suyo, y agradecer */}
       <Recibidos recibidos={recibidos} contados={contados} marcarMas={!!despues?.enVentana && hayParaMarcar}

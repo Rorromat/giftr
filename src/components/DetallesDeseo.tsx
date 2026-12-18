@@ -5,8 +5,8 @@ import { CampoLink, CampoVideo } from '@/components/CamposDeseo'
 import { Icon } from '@/components/ui'
 import { CANTIDAD_MAXIMA, LARGO } from '@/lib/limites'
 import type { OwnerItemView } from '@/lib/serialize'
+import { CATEGORIAS } from '@/lib/categorias'
 
-const CATEGORIAS = ['Tecnología', 'Casa', 'Ropa', 'Libros', 'Experiencias', 'Hobbies']
 
 export type Detalle = 'notas' | 'cantidad' | 'categoria' | 'link' | 'video'
 
@@ -23,9 +23,11 @@ const CHIPS: { detalle: Detalle; texto: string }[] = [
  * abierto. Cerrado no se borra: los campos siguen en el formulario (con hidden), así un chip que se cierra no pierde lo
  * escrito, y "Link de la tienda" lo llena la lectura del link aunque no se vea (ver CompletarDesdeLink).
  */
-export function DetallesDeseo({ deseo, notas, solo, textoNotas = 'Talle o color' }: {
+export function DetallesDeseo({ deseo, notas, solo, textoNotas = 'Talle o color', categorias = [] }: {
   deseo?: OwnerItemView
   notas?: string | null
+  /** las que el dueño ya escribió en sus listas (ver categoriasDelDueno), para elegirlas de nuevo */
+  categorias?: string[]
   /** cuáles (una sorpresa no tiene cantidad ni categoría); si no, todos */
   solo?: Detalle[]
   textoNotas?: string
@@ -45,6 +47,10 @@ export function DetallesDeseo({ deseo, notas, solo, textoNotas = 'Talle o color'
     return n
   })
   const ver = (d: Detalle) => !abiertos.has(d)
+  // las chips: las sugeridas, las suyas y la de este deseo (si es una que ya no usa en otro lado)
+  const chips = [...new Set([...CATEGORIAS, ...categorias, ...(deseo?.categoria ? [deseo.categoria] : [])])]
+  // "Otra": escribir una nueva (ver categoriaNueva en leerDeseo)
+  const [otra, setOtra] = useState(false)
   // un campo con un aviso (un link que no es link) en un detalle cerrado: al tocar Agregar se abre, así se ve qué pasa
   const raiz = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -82,16 +88,27 @@ export function DetallesDeseo({ deseo, notas, solo, textoNotas = 'Talle o color'
         <input id="cantidad" name="cantidad" type="number" inputMode="numeric" min="1" max={Math.max(CANTIDAD_MAXIMA, deseo?.cantidad ?? 0)}
                defaultValue={deseo?.cantidad ?? 1} className="gr-input w-28" />
       </div>}
-      {hay('categoria') && <div id="detalle-categoria" hidden={ver('categoria')} role="radiogroup" aria-label="Categoría" className="flex flex-wrap gap-2">
-        {CATEGORIAS.map((c) => (
-          <label key={c} className="gr-chip">
-            <input type="radio" name="categoria" value={c} defaultChecked={deseo?.categoria === c} className="sr-only" />{c}
+      {hay('categoria') && <div id="detalle-categoria" hidden={ver('categoria')} className="flex flex-col gap-2.5">
+        <div role="radiogroup" aria-label="Categoría" className="flex flex-wrap gap-2">
+          {chips.map((c) => (
+            <label key={c} className="gr-chip">
+              <input type="radio" name="categoria" value={c} defaultChecked={deseo?.categoria === c} onChange={() => setOtra(false)} className="sr-only" />{c}
+            </label>
+          ))}
+          {/* se puede volver a "sin categoría" */}
+          <label className="gr-chip">
+            <input type="radio" name="categoria" value="" defaultChecked={!deseo?.categoria} onChange={() => setOtra(false)} className="sr-only" />Sin categoría
           </label>
-        ))}
-        {/* se puede volver a "sin categoría" */}
-        <label className="gr-chip">
-          <input type="radio" name="categoria" value="" defaultChecked={!deseo?.categoria} className="sr-only" />Sin categoría
-        </label>
+          <label className="gr-chip">
+            <input type="radio" name="categoria" value="" onChange={() => setOtra(true)} className="sr-only" />
+            <Icon name="plus" size={14} strokeWidth={2.4} />Otra
+          </label>
+        </div>
+        {/* la que escribe gana sobre la chip elegida: con "Otra" elegida, la chip vale "" */}
+        {otra && (
+          <input name="categoriaNueva" maxLength={LARGO.categoria} autoFocus placeholder="Por ejemplo: Cocina, Para el bebé, Viajes"
+                 aria-label="Nueva categoría" className="gr-input" />
+        )}
       </div>}
       {/* el link siempre está, aunque no se vea: ahí deja el suyo la lectura del link (ver CompletarDesdeLink) */}
       <div id="detalle-link" hidden={ver('link')}>

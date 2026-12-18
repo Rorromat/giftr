@@ -363,6 +363,10 @@ const ICONS = {
   back: <path d="M15 18l-6-6 6-6" />,
   chevron: <path d="M9 6l6 6-6 6" />,
   plus: <><path d="M12 5v14" /><path d="M5 12h14" /></>,
+  // ver los deseos en cuadrícula o en lista (ver ElegirVista), y la manija para arrastrar uno (ver ListaDelDueno)
+  cuadricula: <><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></>,
+  filas: <><rect x="4" y="5" width="5" height="5" rx="1.2" /><rect x="4" y="14" width="5" height="5" rx="1.2" /><path d="M12 7.5h8" /><path d="M12 16.5h8" /></>,
+  manija: <><circle cx="9" cy="6" r="1.2" /><circle cx="15" cy="6" r="1.2" /><circle cx="9" cy="12" r="1.2" /><circle cx="15" cy="12" r="1.2" /><circle cx="9" cy="18" r="1.2" /><circle cx="15" cy="18" r="1.2" /></>,
   close: <><path d="M6 6l12 12" /><path d="M18 6L6 18" /></>,
   expandir: <><path d="M14 4h6v6" /><path d="M10 20H4v-6" /><path d="M20 4l-6.5 6.5" /><path d="M4 20l6.5-6.5" /></>,
   home: <path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z" />,
